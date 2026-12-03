@@ -1296,6 +1296,7 @@ public:
     bool loadFromFile(const std::string& path) {
         try {
             mesh_ = pmp::SurfaceMesh();
+            fillUsed_ = degenUsed_ = false;
             skippedFaces_ = 0;
             colorsDropped_ = false;
             lastError_.clear();
@@ -1359,6 +1360,7 @@ public:
     bool loadTestShape(const std::string& name) {
         try {
             mesh_ = pmp::SurfaceMesh();
+            fillUsed_ = degenUsed_ = false;
             skippedFaces_ = 0;
             nonFiniteFaces_ = 0;
             lastError_.clear();
@@ -1771,6 +1773,43 @@ public:
                     queue.push_back(other);
                     members.push_back(other);
                 }
+            }
+            // Keep the turns only if they leave this part with fewer wrong-way
+            // edges (two triangles running along an edge in the same
+            // direction) than it had. On a part that cannot agree with itself
+            // the walk only moves the disagreements; then the part stays as
+            // it was, so no file comes out worse than it went in.
+            int before = 0, after = 0;
+            for (int m : members) {
+                pmp::Face f(m);
+                for (auto h : mesh_.halfedges(f)) {
+                    auto a = mesh_.from_vertex(h), b = mesh_.to_vertex(h);
+                    if (ids[a.idx()] == ids[b.idx()]) continue;
+                    int other = -1;
+                    char same = 0;
+                    if (!special(a, b)) {
+                        auto o = mesh_.opposite_halfedge(h);
+                        if (mesh_.is_boundary(o)) continue;
+                        other = static_cast<int>(mesh_.face(o).idx());
+                    } else {
+                        auto it = byPos.find(keyOf(a, b));
+                        if (it == byPos.end() || it->second.size() != 2) continue;
+                        const bool up = ids[a.idx()] < ids[b.idx()];
+                        const auto& s0 = it->second[0];
+                        const auto& s1 = it->second[1];
+                        const Side& o = (s0.face == m && s0.up == up) ? s1 : s0;
+                        if (o.face == m) continue;
+                        other = o.face;
+                        same = (o.up == up) ? 1 : 0;
+                    }
+                    if (other < 0 || part[other] != id) continue;
+                    before += same;                              // each edge is seen from both sides
+                    after += same ^ (flip[m] ^ flip[other]);
+                }
+            }
+            if (after >= before) {
+                for (int m : members) flip[m] = 0;
+                continue;
             }
             int marked = 0;
             for (int m : members) marked += flip[m];
@@ -2225,8 +2264,14 @@ public:
     // a whole: if the result has more open edges than it started with, it is
     // run again keeping duplicates, and if that is still worse, undone.
     bool keepDuplicates_ = false;
+    // The settings of the last fill and removeDegenerates() calls, which
+    // fixNormals() repeats after turning triangles (see there).
+    bool fillUsed_ = false, lastFillFeatures_ = false, degenUsed_ = false;
+    int lastMaxEdges_ = 0;
+    float lastMinArea_ = 1e-10f;
     RemoveDegeneratesResult removeDegenerates(float minArea) {
         if (!loaded_) return RemoveDegeneratesResult{};
+        degenUsed_ = true; lastMinArea_ = minArea;
         const FaceList before = snapshotFaces();
         const int openBefore = openEdgeCount();
         auto result = removeDegeneratesOnce(minArea);
@@ -2588,38 +2633,51 @@ public:
         return result;
     }
 
+    // Turn each triangle that disagrees with the rest of its part (see
+    // orientationPlan()), then rebuild by position so the corner copies such
+    // a triangle was given at load join its neighbours again. Runs at the
+    // start of fixNormals(). Returns the number of triangles turned.
+    int orientFaces() {
+        int reoriented = 0;
+        auto plan = orientationPlan(&reoriented);
+        if (reoriented == 0) return 0;
+        FaceList list;
+        std::vector<int> index(mesh_.vertices_size(), -1);
+        for (auto v : mesh_.vertices()) {
+            index[v.idx()] = static_cast<int>(list.positions.size());
+            list.positions.push_back(mesh_.position(v));
+        }
+        std::vector<int> verts;
+        for (auto f : mesh_.faces()) {
+            verts.clear();
+            for (auto v : mesh_.vertices(f)) verts.push_back(index[v.idx()]);
+            if (plan[f.idx()]) std::reverse(verts.begin(), verts.end());
+            list.add(verts.data(), verts.size());
+        }
+        mesh_ = pmp::SurfaceMesh();
+        buildFaces(mesh_, list.positions, list.faces, list.starts, true);
+        rebuildByPosition();
+        auditConnectivity("Orienting faces");
+        return reoriented;
+    }
+
     FixNormalsResult fixNormals() {
         FixNormalsResult result{};
         if (!loaded_) return result;
 
         try {
             // Phase 0: turn each triangle that disagrees with the rest of its
-            // part (see orientationPlan()), then rebuild by position so the
-            // corner copies such a triangle was given at load join its
-            // neighbours again. Phases A-C then turn whole parts outward.
-            {
-                int reoriented = 0;
-                auto plan = orientationPlan(&reoriented);
-                if (reoriented > 0) {
-                    FaceList list;
-                    std::vector<int> index(mesh_.vertices_size(), -1);
-                    for (auto v : mesh_.vertices()) {
-                        index[v.idx()] = static_cast<int>(list.positions.size());
-                        list.positions.push_back(mesh_.position(v));
-                    }
-                    std::vector<int> verts;
-                    for (auto f : mesh_.faces()) {
-                        verts.clear();
-                        for (auto v : mesh_.vertices(f)) verts.push_back(index[v.idx()]);
-                        if (plan[f.idx()]) std::reverse(verts.begin(), verts.end());
-                        list.add(verts.data(), verts.size());
-                    }
-                    mesh_ = pmp::SurfaceMesh();
-                    buildFaces(mesh_, list.positions, list.faces, list.starts, true);
-                    rebuildByPosition();
-                    auditConnectivity("Orienting faces");
-                    result.facesReoriented = reoriented;
-                }
+            // part (orientFaces()); phases A-C then turn whole parts outward.
+            // A triangle cut off at load hid the holes and zero-area
+            // triangles beside it from the fill and removeDegenerates() that
+            // ran before this, so a second repair would find them. Once it is
+            // turned and joined, those two steps run again with the caller's
+            // settings, then the turn is checked again.
+            result.facesReoriented = orientFaces();
+            if (result.facesReoriented > 0) {
+                if (fillUsed_) fillHolesEx(lastMaxEdges_, lastFillFeatures_);
+                if (degenUsed_) removeDegenerates(lastMinArea_);
+                result.facesReoriented += orientFaces();
             }
 
             // Phase A/B: components and which ones are wound the wrong way —
@@ -2965,6 +3023,7 @@ public:
     // fillFeatures=true overrides the deliberate-geometry test, for a caller
     // that has shown the user what was left behind and been told to fill it.
     FillHolesResult fillHolesEx(int maxEdges, bool fillFeatures) {
+        fillUsed_ = true; lastMaxEdges_ = maxEdges; lastFillFeatures_ = fillFeatures;
         FillHolesResult result = fillHolesPass(maxEdges, fillFeatures);
         // Merging copies by position after a pass can join boundary pieces
         // that were separate in memory into a loop that is open in the file
