@@ -1,6 +1,6 @@
 # meshfix-wasm
 
-Client-side 3D mesh repair for the browser. Fixes broken STL, OBJ, and OFF files so they load cleanly in slicers like PrusaSlicer, Cura, and OrcaSlicer.
+Client-side 3D mesh repair for the browser. Fixes broken STL, OBJ, PLY and OFF files so they load cleanly in slicers like PrusaSlicer, Cura, and OrcaSlicer.
 
 Built on [PMP Library](https://www.pmp-library.org/) compiled to WebAssembly.
 
@@ -77,7 +77,7 @@ const meshfix = await MeshFixWorker.init(options?);
 | `nonFiniteFacesRemoved()` | `number` | Triangles dropped at load because a coordinate was NaN or infinite |
 | `colorsDropped()` | `boolean` | Whether the last file loaded carried vertex colours, which are discarded |
 | `reanalyze()` | `{ analysis, issues }` | Re-analyze after modifications |
-| `exportMesh(format?)` | `ArrayBuffer` | Export as `"stl"`, `"obj"`, or `"off"` |
+| `exportMesh(format?)` | `ArrayBuffer` | Export as `"stl"`, `"obj"`, `"ply"` or `"off"` |
 | `toRenderData()` | `RenderData` | Get vertex/index buffers for 3D rendering |
 | `scale(factor)` | `void` | Scale all vertex positions by a scalar factor |
 | `decimate(options)` | `DecimateResult` | Reduce triangle count using QEM decimation |
@@ -102,14 +102,20 @@ await meshfix.repair({
 });
 ```
 
+### How files are read and counted
+
+- **No triangle is dropped at load.** STL, OBJ and PLY are read the same way: points at the same position are one vertex, as in a slicer. A triangle the half-edge structure cannot take as it is (on an edge that already has two triangles, or across a pinch) is kept as its own patch with copies of the conflicting corners.
+- **Topology is counted as a slicer sees the file.** `nonManifoldEdgeCount` is the number of edges, by position, with more than two triangles. A hole is a boundary loop with at least one edge that has a single triangle by position; `boundaryEdges`, `holeCount` and `isWatertight` follow that, and `connectedComponents` counts pieces joined by an edge at the same position as one.
+- **A repaired, exported mesh loads back the same.** After the repair steps the mesh is rebuilt the way the reader would rebuild its exported file, so what the analysis reports after repair is what loading the downloaded STL, OBJ or PLY reports.
+
 ### Repair Pipeline
 
 The `repair()` method runs these steps in order:
 
 1. **Weld vertices** — merge duplicates within epsilon distance. A no-op on a closed mesh, which has no gap to close.
 2. **Split vertices** — fix non-manifold (bowtie) vertices, including ones PMP's own manifold test cannot see (a second fan the vertex rotation never reaches).
-3. **Fill holes** — close boundary loops with a minimum-weight triangulation. Loops that look like designed openings, or the perimeter of a genuine open shell, are left alone and counted in `holesSkippedAsFeature`; `describeHoles()` explains each (`HoleInfo.shellDepth` and `shellThickness` are the measurements that separate a solid missing a face, which is filled, from an open shell's rim, which is not), and `fillHoles(maxEdges, true)` fills them anyway. A lone triangle whose edges are all boundary is dropped rather than sealed into a zero-thickness pillow, and counted in `flapsRemoved`.
-4. **Remove degenerates** — drop duplicate faces, and remove zero-area triangles by handing the middle vertex across the longest edge (a flip, or removing a fold where two surfaces overlap), never by deleting the face and never by moving geometry; an edge is collapsed only when it is shorter than 1e-4 of the model, an invisible move. Runs after the fill so the zero-area triangles a slit seam is sealed with get stitched, chain by chain from the ends. Areas are measured in double from edge vectors, so a small part far from the origin is not reported as degenerate.
+3. **Fill holes** — close boundary loops with a minimum-weight triangulation. Two holes that touch at a point are filled side by side. The fill prefers triangles that put no third triangle on an existing edge, but only when that patch is the same surface (no larger in area); otherwise it closes the hole anyway, since a closed file slices and an open one may not. A patch triangle the mesh refuses gets its own copies of the conflicting corners, so the exported file is closed there. Loops that look like designed openings, or the perimeter of a genuine open shell, are left alone and counted in `holesSkippedAsFeature`; `describeHoles()` explains each (`HoleInfo.shellDepth` and `shellThickness` are the measurements that separate a solid missing a face, which is filled, from an open shell's rim, which is not), and `fillHoles(maxEdges, true)` fills them anyway. A lone triangle whose edges are all boundary is dropped rather than sealed into a zero-thickness pillow, and counted in `flapsRemoved`.
+4. **Remove degenerates** — drop duplicate faces (by position; a copy that is what closes the surface somewhere is kept), and remove zero-area triangles by handing the middle vertex across the longest edge (a flip, or removing a fold where two surfaces overlap), never by deleting the face and never by moving geometry; an edge is collapsed only when it is shorter than 1e-4 of the model, an invisible move. Runs after the fill so the zero-area triangles a slit seam is sealed with get stitched, chain by chain from the ends. It never opens the file: if the result has more open edges than it started with, it is redone keeping duplicates, and undone if that is still worse. Areas are measured in double from edge vectors, so a small part far from the origin is not reported as degenerate.
 5. **Fix normals** — orient inside-out closed components outward. An internal cavity (a closed shell nested inside another) keeps facing inward; folded zero-volume sheets are ignored.
 
 Every step audits the half-edge structure when it finishes and rebuilds the mesh from its valid faces if anything is broken; `connectivityRebuilds()` tells you if that ever happened (it should not).

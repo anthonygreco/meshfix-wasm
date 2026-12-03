@@ -23,10 +23,11 @@
     "build": "npm run build:wasm && npm run build:ts",
     "test": "vitest run",
     "test:watch": "vitest",
-    "prepublishOnly": "npm run build",
+    "prepublishOnly": "node scripts/publish-guard.mjs",
     "serve": "npx http-server . -p 8080 -c-1",
-    "preversion": "npm run build && npm test",
-    "postversion": "git push && git push --tags"
+    "preversion": "node scripts/release-check.mjs",
+    "postversion": "git push && git push --tags",
+    "verify-published": "node scripts/verify-published.mjs"
   },
   "keywords": [
     "wasm",

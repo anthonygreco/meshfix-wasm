@@ -13,6 +13,7 @@
 #include <cstring>
 #include <map>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 #include <limits>
 #include <algorithm>
@@ -20,6 +21,7 @@
 #include <queue>
 #include <set>
 #include <array>
+#include <functional>
 
 using namespace emscripten;
 
@@ -89,21 +91,299 @@ static inline bool is_finite_point(const pmp::vec3& p) {
     return std::isfinite(p[0]) && std::isfinite(p[1]) && std::isfinite(p[2]);
 }
 
+// --- Building a half-edge mesh from a face list without losing faces ---
+//
+// STL stores positions only, so every reader of it merges corners with the
+// same coordinates into one vertex. pmp::add_face() refuses a face in two
+// situations that merging produces: a corner whose fan is already closed
+// ("complex vertex": two closed fans meeting at one point, which is exactly
+// what splitVertices() leaves behind once it has split a bowtie), and an edge
+// that already has a face on that side ("complex edge": a third triangle on
+// one edge, or a neighbour wound the other way). The readers used to skip
+// such faces and report them as non-manifold edges, and the gaps they left as
+// holes. A repaired model exported to STL and loaded again therefore came back
+// with the very defects the repair had removed (car-phone-holder-test.stl:
+// 566 faces, watertight; reloaded, 560 faces, 2 holes).
+//
+// buildFaces() avoids that in two steps:
+//  1. Before adding anything, it looks at the corners around each vertex and
+//     groups them into fans: two corners are in one fan when they share an
+//     edge used by exactly two faces wound opposite ways. A fan is closed when
+//     every corner in it has both its edges linked like that. Where a vertex
+//     carries more than one fan, each closed fan gets its own vertex at the
+//     same position. PMP cannot represent two closed fans on one vertex (or
+//     only as a "hidden bowtie" its own rotation never reaches); open fans
+//     sharing a vertex are an ordinary bowtie and stay shared, so the analysis
+//     still reports them as non-manifold vertices.
+//  2. A face add_face() still refuses is, with keepRefused, given copies of
+//     the corner vertices that conflict (reusing copies made for earlier
+//     refused faces where that works), so it stays in the mesh as a detached
+//     patch. Without keepRefused it is dropped and counted.
+//
+// `faces` holds vertex indices into `positions`, flattened, with `starts`
+// giving each face's first index (and starts.back() == faces.size()). Faces
+// must have at least three corners and no repeated index.
+struct BuildFacesResult {
+    int detached = 0;   // faces kept by giving them copies of conflicting corners
+    int refused = 0;    // faces dropped (keepRefused == false)
+    int fanSplits = 0;  // closed fans given their own vertex
+};
+
+static BuildFacesResult buildFaces(pmp::SurfaceMesh& mesh,
+                                   const std::vector<pmp::Point>& positions,
+                                   const std::vector<int>& faces,
+                                   const std::vector<size_t>& starts,
+                                   bool keepRefused) {
+    BuildFacesResult res;
+    const size_t nv = positions.size();
+    const size_t nf = starts.empty() ? 0 : starts.size() - 1;
+
+    // Corners grouped by vertex (CSR). A corner is its index into `faces`.
+    std::vector<size_t> vStart(nv + 1, 0);
+    for (int v : faces) ++vStart[v + 1];
+    for (size_t i = 0; i < nv; ++i) vStart[i + 1] += vStart[i];
+    std::vector<size_t> vCorners(faces.size());
+    std::vector<int> faceOf(faces.size());
+    {
+        std::vector<size_t> fill(vStart.begin(), vStart.end() - 1);
+        for (size_t f = 0; f < nf; ++f) {
+            for (size_t c = starts[f]; c < starts[f + 1]; ++c) {
+                vCorners[fill[faces[c]]++] = c;
+                faceOf[c] = static_cast<int>(f);
+            }
+        }
+    }
+    auto nextOf = [&](size_t c) { size_t f = faceOf[c]; return faces[c + 1 < starts[f + 1] ? c + 1 : starts[f]]; };
+    auto prevOf = [&](size_t c) { size_t f = faceOf[c]; return faces[c > starts[f] ? c - 1 : starts[f + 1] - 1]; };
+
+    std::vector<pmp::Vertex> handle(nv);
+    for (size_t i = 0; i < nv; ++i) handle[i] = mesh.add_vertex(positions[i]);
+
+    // Corners whose vertex is not the vertex's own handle (closed fans split
+    // off in step 1).
+    std::unordered_map<size_t, pmp::Vertex> cornerHandle;
+
+    // Step 1: fans.
+    struct Use { int q; int k; bool out; };
+    std::vector<Use> uses;
+    std::vector<int> parent;
+    std::vector<char> linkedPrev, linkedNext;
+    for (size_t v = 0; v < nv; ++v) {
+        const size_t k = vStart[v + 1] - vStart[v];
+        if (k < 2) continue;
+        uses.clear();
+        for (size_t i = 0; i < k; ++i) {
+            size_t c = vCorners[vStart[v] + i];
+            uses.push_back({nextOf(c), static_cast<int>(i), true});
+            uses.push_back({prevOf(c), static_cast<int>(i), false});
+        }
+        std::sort(uses.begin(), uses.end(), [](const Use& a, const Use& b) { return a.q < b.q; });
+        parent.assign(k, 0);
+        for (size_t i = 0; i < k; ++i) parent[i] = static_cast<int>(i);
+        linkedPrev.assign(k, 0);
+        linkedNext.assign(k, 0);
+        auto find = [&](int x) { while (parent[x] != x) { parent[x] = parent[parent[x]]; x = parent[x]; } return x; };
+        for (size_t i = 0; i < uses.size();) {
+            size_t j = i;
+            while (j < uses.size() && uses[j].q == uses[i].q) ++j;
+            if (j - i == 2 && uses[i].out != uses[i + 1].out && uses[i].k != uses[i + 1].k) {
+                for (size_t u = i; u < j; ++u) (uses[u].out ? linkedNext : linkedPrev)[uses[u].k] = 1;
+                int a = find(uses[i].k), b = find(uses[i + 1].k);
+                if (a != b) parent[a] = b;
+            }
+            i = j;
+        }
+        // Classes, in order of first corner, with whether each is closed.
+        std::vector<int> rootOrder;
+        std::unordered_map<int, bool> closed;
+        for (size_t i = 0; i < k; ++i) {
+            int r = find(static_cast<int>(i));
+            auto it = closed.find(r);
+            if (it == closed.end()) { closed[r] = true; rootOrder.push_back(r); it = closed.find(r); }
+            if (!linkedPrev[i] || !linkedNext[i]) it->second = false;
+        }
+        if (rootOrder.size() < 2) continue;
+        bool anyOpen = false;
+        for (int r : rootOrder) if (!closed[r]) anyOpen = true;
+        // The original vertex keeps the open fans, or the first fan if all
+        // are closed; every other closed fan gets a vertex of its own.
+        bool originalTaken = anyOpen;
+        for (int r : rootOrder) {
+            if (!closed[r]) continue;
+            if (!originalTaken) { originalTaken = true; continue; }
+            pmp::Vertex copy = mesh.add_vertex(positions[v]);
+            ++res.fanSplits;
+            for (size_t i = 0; i < k; ++i)
+                if (find(static_cast<int>(i)) == r) cornerHandle[vCorners[vStart[v] + i]] = copy;
+        }
+    }
+
+    // Step 2: add the faces.
+    std::unordered_map<int, std::vector<pmp::Vertex>> extras;  // copies made for refused faces, by original index
+    std::vector<pmp::Vertex> unused;                           // copies made but not used in the end
+    std::vector<pmp::Vertex> verts;
+    // add_face()'s own up-front tests, so that combinations can be ruled out
+    // without creating vertices. A null handle stands for a new vertex.
+    auto passes = [&](const std::vector<pmp::Vertex>& vs) {
+        const size_t n = vs.size();
+        for (size_t i = 0; i < n; ++i) {
+            if (vs[i].is_valid() && !mesh.is_boundary(vs[i])) return false;
+        }
+        for (size_t i = 0; i < n; ++i) {
+            const auto& a = vs[i];
+            const auto& b = vs[(i + 1) % n];
+            if (!a.is_valid() || !b.is_valid()) continue;
+            auto h = mesh.find_halfedge(a, b);
+            if (h.is_valid() && !mesh.is_boundary(h)) return false;
+        }
+        return true;
+    };
+    for (size_t f = 0; f < nf; ++f) {
+        verts.clear();
+        for (size_t c = starts[f]; c < starts[f + 1]; ++c) {
+            auto it = cornerHandle.find(c);
+            verts.push_back(it != cornerHandle.end() ? it->second : handle[faces[c]]);
+        }
+        try {
+            mesh.add_face(verts);
+            continue;
+        } catch (...) {}
+        if (!keepRefused) { ++res.refused; continue; }
+
+        // Choices per corner: its own vertex, up to three copies made for
+        // earlier refused faces, or a new copy. Fewest changes first, and
+        // reuse before a new copy, so refused neighbours stay joined.
+        const size_t n = verts.size();
+        std::vector<std::vector<pmp::Vertex>> options(n);
+        for (size_t i = 0; i < n; ++i) {
+            options[i].push_back(verts[i]);
+            auto it = extras.find(faces[starts[f] + i]);
+            if (it != extras.end()) {
+                const auto& ex = it->second;
+                for (size_t e = ex.size() > 3 ? ex.size() - 3 : 0; e < ex.size(); ++e) options[i].push_back(ex[e]);
+            }
+            options[i].push_back(pmp::Vertex());
+        }
+        struct Combo { int changed, fresh; std::vector<int> pick; };
+        std::vector<Combo> combos;
+        if (n <= 4) {
+            std::vector<int> pick(n, 0);
+            while (true) {
+                Combo cmb{0, 0, pick};
+                for (size_t i = 0; i < n; ++i) {
+                    if (pick[i] != 0) ++cmb.changed;
+                    if (pick[i] == static_cast<int>(options[i].size()) - 1) ++cmb.fresh;
+                }
+                if (cmb.changed > 0) combos.push_back(cmb);
+                size_t i = 0;
+                while (i < n && ++pick[i] == static_cast<int>(options[i].size())) { pick[i] = 0; ++i; }
+                if (i == n) break;
+            }
+            std::stable_sort(combos.begin(), combos.end(), [](const Combo& a, const Combo& b) {
+                return a.changed != b.changed ? a.changed < b.changed : a.fresh < b.fresh;
+            });
+        } else {
+            Combo all{static_cast<int>(n), static_cast<int>(n), std::vector<int>(n)};
+            for (size_t i = 0; i < n; ++i) all.pick[i] = static_cast<int>(options[i].size()) - 1;
+            combos.push_back(all);
+        }
+        bool added = false;
+        std::vector<pmp::Vertex> trial(n);
+        for (const auto& cmb : combos) {
+            for (size_t i = 0; i < n; ++i) trial[i] = options[i][cmb.pick[i]];
+            if (!passes(trial)) continue;
+            std::vector<size_t> freshAt;
+            for (size_t i = 0; i < n; ++i) {
+                if (!trial[i].is_valid()) {
+                    trial[i] = mesh.add_vertex(positions[faces[starts[f] + i]]);
+                    freshAt.push_back(i);
+                }
+            }
+            try {
+                mesh.add_face(trial);
+                added = true;
+            } catch (...) {}
+            if (added) {
+                for (auto i : freshAt) extras[faces[starts[f] + i]].push_back(trial[i]);
+                break;
+            }
+            for (auto i : freshAt) unused.push_back(trial[i]);
+        }
+        if (added) ++res.detached;
+        else ++res.refused;  // not reachable: all-new corners always pass
+    }
+    if (!unused.empty()) {
+        for (auto v : unused) if (mesh.is_isolated(v)) mesh.delete_vertex(v);
+        mesh.garbage_collection();
+    }
+    return res;
+}
+
+// Corner positions as found in a file, merged by exact coordinates (the
+// reader's identity for STL) and kept as an indexed face list for buildFaces().
+struct FaceList {
+    std::vector<pmp::Point> positions;
+    std::vector<int> faces;
+    std::vector<size_t> starts{0};
+    void add(const int* idx, size_t n) {
+        faces.insert(faces.end(), idx, idx + n);
+        starts.push_back(faces.size());
+    }
+    // One vertex per position, as STL has it: an OBJ or PLY may list the same
+    // point more than once (UV seams, or this library's own export, which
+    // writes the split copies a repair left), and a slicer joins them.
+    // Reading every format this way makes a reloaded export the same mesh
+    // whatever its format. Faces left with a repeated corner are dropped.
+    void mergeByPosition() {
+        CompareVec3 comp;
+        std::map<pmp::vec3, int, CompareVec3> ids(comp);
+        std::vector<int> remap(positions.size());
+        std::vector<pmp::Point> merged;
+        for (size_t i = 0; i < positions.size(); ++i) {
+            auto it = ids.find(positions[i]);
+            if (it == ids.end()) {
+                remap[i] = static_cast<int>(merged.size());
+                ids.emplace(positions[i], remap[i]);
+                merged.push_back(positions[i]);
+            } else {
+                remap[i] = it->second;
+            }
+        }
+        std::vector<int> outFaces;
+        std::vector<size_t> outStarts{0};
+        for (size_t f = 0; f + 1 < starts.size(); ++f) {
+            const size_t b = outFaces.size();
+            bool repeated = false;
+            for (size_t k = starts[f]; k < starts[f + 1]; ++k) {
+                const int id = remap[faces[k]];
+                for (size_t j = b; j < outFaces.size(); ++j) if (outFaces[j] == id) repeated = true;
+                outFaces.push_back(id);
+            }
+            if (repeated) { outFaces.resize(b); continue; }
+            outStarts.push_back(outFaces.size());
+        }
+        positions = std::move(merged);
+        faces = std::move(outFaces);
+        starts = std::move(outStarts);
+    }
+};
+
 // `nonFinite` receives the number of triangles dropped for having a NaN or
-// infinite coordinate. The return value remains the non-manifold skip count.
-static int read_stl_robust(pmp::SurfaceMesh& mesh, const std::string& filepath,
-                           int& nonFinite) {
+// infinite coordinate. Every other triangle is kept (see buildFaces()), except
+// one with two corners at the same position, which has no area and no edges
+// to keep. `detached` receives the number of triangles that had to be given
+// copies of their corner vertices to be added.
+static BuildFacesResult read_stl_robust(pmp::SurfaceMesh& mesh, const std::string& filepath,
+                                        int& nonFinite) {
     std::array<char, 100> line;
     uint32_t i, nT(0);
     pmp::vec3 p;
-    pmp::Vertex v;
-    std::vector<pmp::Vertex> vertices(3);
     std::array<pmp::vec3, 3> corners;
-    int skipped = 0;
     nonFinite = 0;
 
     CompareVec3 comp;
-    std::map<pmp::vec3, pmp::Vertex, CompareVec3> vertex_map(comp);
+    std::map<pmp::vec3, int, CompareVec3> vertex_map(comp);
+    FaceList list;
 
     FILE* in = fopen(filepath.c_str(), "r");
     if (!in)
@@ -130,25 +410,21 @@ static int read_stl_robust(pmp::SurfaceMesh& mesh, const std::string& filepath,
         return size == predicted;
     };
 
-    auto add_vertex = [&](const pmp::vec3& pos) -> pmp::Vertex {
+    auto add_vertex = [&](const pmp::vec3& pos) -> int {
         auto it = vertex_map.find(pos);
         if (it == vertex_map.end()) {
-            v = mesh.add_vertex((pmp::Point)pos);
-            vertex_map[pos] = v;
-            return v;
+            int id = static_cast<int>(list.positions.size());
+            list.positions.push_back((pmp::Point)pos);
+            vertex_map[pos] = id;
+            return id;
         }
         return it->second;
     };
 
-    auto try_add_face = [&](std::vector<pmp::Vertex>& verts) {
-        if ((verts[0] != verts[1]) && (verts[0] != verts[2]) &&
-            (verts[1] != verts[2])) {
-            try {
-                mesh.add_face(verts);
-            } catch (...) {
-                ++skipped;
-            }
-        }
+    auto add_triangle = [&]() {
+        int idx[3];
+        for (i = 0; i < 3; ++i) idx[i] = add_vertex(corners[i]);
+        if (idx[0] != idx[1] && idx[0] != idx[2] && idx[1] != idx[2]) list.add(idx, 3);
     };
 
     if (is_binary()) {
@@ -170,8 +446,7 @@ static int read_stl_robust(pmp::SurfaceMesh& mesh, const std::string& filepath,
             // Add nothing at all for a bad triangle: a non-finite position must
             // never reach vertex_map.
             if (finite) {
-                for (i = 0; i < 3; ++i) vertices[i] = add_vertex(corners[i]);
-                try_add_face(vertices);
+                add_triangle();
             } else {
                 ++nonFinite;
             }
@@ -197,8 +472,7 @@ static int read_stl_robust(pmp::SurfaceMesh& mesh, const std::string& filepath,
                     if (!is_finite_point(p)) finite = false;
                 }
                 if (complete && finite) {
-                    for (i = 0; i < 3; ++i) vertices[i] = add_vertex(corners[i]);
-                    try_add_face(vertices);
+                    add_triangle();
                 } else if (complete) {
                     ++nonFinite;
                 }
@@ -207,17 +481,23 @@ static int read_stl_robust(pmp::SurfaceMesh& mesh, const std::string& filepath,
     }
 
     fclose(in);
-    return skipped;
+    vertex_map.clear();
+    return buildFaces(mesh, list.positions, list.faces, list.starts, true);
 }
 
 // --- End STL reader ---
 
 // --- PLY reader (via happly) ---
-// Returns number of skipped (non-manifold) faces.
+// Every face is kept (see buildFaces()); polygons are fan-triangulated.
+// `nonFinite` receives the number of triangles dropped for using a vertex with
+// a NaN or infinite coordinate, `badIndex` the number dropped for naming a
+// vertex the file does not have.
 // Sets colorsDropped to true if the file has any vertex colour properties.
-static int read_ply_robust(pmp::SurfaceMesh& mesh, const std::string& filepath, bool& colorsDropped) {
+static BuildFacesResult read_ply_robust(pmp::SurfaceMesh& mesh, const std::string& filepath,
+                                        bool& colorsDropped, int& nonFinite, int& badIndex) {
     colorsDropped = false;
-    int skipped = 0;
+    nonFinite = 0;
+    badIndex = 0;
     try {
         happly::PLYData plyIn(filepath);
 
@@ -242,19 +522,17 @@ static int read_ply_robust(pmp::SurfaceMesh& mesh, const std::string& filepath, 
         std::vector<float> ys = plyIn.getElement("vertex").getProperty<float>("y");
         std::vector<float> zs = plyIn.getElement("vertex").getProperty<float>("z");
 
-        // A vertex with a non-finite coordinate gets no handle at all, so any
+        // A vertex with a non-finite coordinate gets no index at all, so any
         // face referring to it is dropped below rather than carried into the
         // mesh. See is_finite_point().
-        std::vector<pmp::Vertex> verts;
-        verts.reserve(xs.size());
+        FaceList list;
         const size_t nVerts = std::min({xs.size(), ys.size(), zs.size()});
+        std::vector<int> index(nVerts, -1);
         for (size_t i = 0; i < nVerts; ++i) {
             pmp::vec3 p(xs[i], ys[i], zs[i]);
-            if (!is_finite_point(p)) {
-                verts.push_back(pmp::Vertex());
-                continue;
-            }
-            verts.push_back(mesh.add_vertex(pmp::Point(p)));
+            if (!is_finite_point(p)) continue;
+            index[i] = static_cast<int>(list.positions.size());
+            list.positions.push_back(pmp::Point(p));
         }
 
         // Read faces
@@ -263,34 +541,124 @@ static int read_ply_robust(pmp::SurfaceMesh& mesh, const std::string& filepath, 
             faces = plyIn.getElement("face").getListProperty<int>("vertex_indices");
         }
 
-        // A PLY may name a vertex index that does not exist; indexing `verts`
-        // with it would read off the end of the vector.
-        auto vertexAt = [&](int idx) -> pmp::Vertex {
-            if (idx < 0 || static_cast<size_t>(idx) >= verts.size()) return pmp::Vertex();
-            return verts[idx];
-        };
-
         for (auto& f : faces) {
             if (f.size() < 3) continue;
             // Triangulate if needed (fan triangulation)
             for (size_t i = 1; i + 1 < f.size(); ++i) {
-                std::vector<pmp::Vertex> tri = { vertexAt(f[0]), vertexAt(f[i]), vertexAt(f[i+1]) };
-                if (!tri[0].is_valid() || !tri[1].is_valid() || !tri[2].is_valid()) {
-                    ++skipped;
-                    continue;
+                const int raw[3] = {f[0], f[i], f[i + 1]};
+                int tri[3];
+                bool outOfRange = false, nonFiniteCorner = false;
+                for (int c = 0; c < 3; ++c) {
+                    // A PLY may name a vertex index that does not exist.
+                    if (raw[c] < 0 || static_cast<size_t>(raw[c]) >= nVerts) { outOfRange = true; break; }
+                    tri[c] = index[raw[c]];
+                    if (tri[c] < 0) nonFiniteCorner = true;
                 }
+                if (outOfRange) { ++badIndex; continue; }
+                if (nonFiniteCorner) { ++nonFinite; continue; }
                 if (tri[0] == tri[1] || tri[0] == tri[2] || tri[1] == tri[2]) continue;
-                try {
-                    mesh.add_face(tri);
-                } catch (...) {
-                    ++skipped;
-                }
+                list.add(tri, 3);
             }
         }
+        list.mergeByPosition();
+        return buildFaces(mesh, list.positions, list.faces, list.starts, true);
     } catch (const std::exception& e) {
         throw std::runtime_error(std::string("PLY read error: ") + e.what());
     }
-    return skipped;
+}
+
+// --- OBJ reader ---
+// pmp::read() of an OBJ throws on the first face add_face() refuses, so one
+// non-manifold face failed the whole file. This reads vertices ("v") and faces
+// ("f", with v, v/vt, v//vn or v/vt/vn corners, negative indices counted from
+// the end) and keeps every face through buildFaces(). Polygons stay polygons,
+// as they did through PMP. `nonFinite` receives the number of faces dropped
+// for using a vertex with a NaN or infinite coordinate, `badIndex` the number
+// dropped for naming a vertex that does not exist (PMP read past the end).
+static BuildFacesResult read_obj_robust(pmp::SurfaceMesh& mesh, const std::string& filepath,
+                                        int& nonFinite, int& badIndex) {
+    nonFinite = 0;
+    badIndex = 0;
+    FILE* in = fopen(filepath.c_str(), "r");
+    if (!in) throw std::runtime_error("Failed to open file: " + filepath);
+    FaceList list;
+    std::vector<int> index;  // OBJ vertex (0-based) -> list.positions, -1 if non-finite
+    std::vector<long> raw;
+    std::vector<int> face;
+    std::string line;
+    char buf[4096];
+    while (fgets(buf, sizeof(buf), in)) {
+        line.assign(buf);
+        // A line longer than the buffer arrives in pieces; join them.
+        while (!line.empty() && line.back() != '\n' && fgets(buf, sizeof(buf), in)) line += buf;
+        const char* s = line.c_str();
+        while (*s == ' ' || *s == '\t') ++s;
+        if (s[0] == 'v' && (s[1] == ' ' || s[1] == '\t')) {
+            float x = 0, y = 0, z = 0;
+            if (sscanf(s + 2, "%f %f %f", &x, &y, &z) < 3) { x = y = z = NAN; }
+            pmp::vec3 p(x, y, z);
+            if (is_finite_point(p)) {
+                index.push_back(static_cast<int>(list.positions.size()));
+                list.positions.push_back(pmp::Point(p));
+            } else {
+                index.push_back(-1);
+            }
+        } else if (s[0] == 'f' && (s[1] == ' ' || s[1] == '\t')) {
+            raw.clear();
+            const char* q = s + 2;
+            while (*q) {
+                while (*q == ' ' || *q == '\t') ++q;
+                if (!*q || *q == '\n' || *q == '\r') break;
+                char* end = nullptr;
+                long idx = strtol(q, &end, 10);
+                if (end == q) break;
+                raw.push_back(idx);
+                q = end;
+                while (*q && *q != ' ' && *q != '\t' && *q != '\n' && *q != '\r') ++q;  // skip /vt/vn
+            }
+            if (raw.size() < 3) continue;
+            face.clear();
+            bool outOfRange = false, nonFiniteCorner = false;
+            const long nv = static_cast<long>(index.size());
+            for (long r : raw) {
+                long i = r > 0 ? r - 1 : nv + r;
+                if (r == 0 || i < 0 || i >= nv) { outOfRange = true; break; }
+                if (index[i] < 0) nonFiniteCorner = true;
+                face.push_back(index[i]);
+            }
+            if (outOfRange) { ++badIndex; continue; }
+            if (nonFiniteCorner) { ++nonFinite; continue; }
+            bool repeated = false;
+            for (size_t a = 0; a < face.size() && !repeated; ++a)
+                for (size_t b = a + 1; b < face.size(); ++b)
+                    if (face[a] == face[b]) { repeated = true; break; }
+            if (repeated) continue;
+            list.add(face.data(), face.size());
+        }
+    }
+    fclose(in);
+    list.mergeByPosition();
+    return buildFaces(mesh, list.positions, list.faces, list.starts, true);
+}
+
+// --- OBJ writer ---
+static void write_obj_exact(const pmp::SurfaceMesh& mesh, const std::string& filepath) {
+    FILE* out = fopen(filepath.c_str(), "w");
+    if (!out) throw std::runtime_error("Failed to open file: " + filepath);
+    fprintf(out, "# OBJ export from meshfix-wasm\n");
+    std::vector<size_t> idx(mesh.vertices_size(), 0);
+    size_t i = 0;
+    for (auto v : mesh.vertices()) {
+        const auto& p = mesh.position(v);
+        fprintf(out, "v %.9g %.9g %.9g\n", p[0], p[1], p[2]);
+        idx[v.idx()] = ++i;
+    }
+    for (auto f : mesh.faces()) {
+        fprintf(out, "f");
+        for (auto v : mesh.vertices(f)) fprintf(out, " %zu", idx[v.idx()]);
+        fprintf(out, "\n");
+    }
+    fclose(out);
 }
 
 // --- PLY writer (via happly) ---
@@ -814,24 +1182,36 @@ static int rebuildFromValidFaces(pmp::SurfaceMesh& mesh) {
     return dropped;
 }
 
-// Split a boundary loop that visits a vertex more than once into simple loops
-// (each vertex once). Walking the loop, the second visit to a vertex closes the
-// stretch since its first visit as a loop of its own; what remains continues
-// as the outer loop. Stretches shorter than a triangle (a dangling edge walked
-// there and back) are dropped.
+// Split a boundary loop that visits a position more than once into simple loops
+// (each position once). Walking the loop, the second visit to a position closes
+// the stretch since its first visit as a loop of its own; what remains
+// continues as the outer loop. Stretches shorter than a triangle (a dangling
+// edge walked there and back) are dropped.
+//
+// Visits are compared by position (`posId`, see positionIds()), not by vertex:
+// splitVertices() gives each fan of a bowtie its own vertex at the same
+// position, so a loop through the pinch passes two different vertices there.
+// Triangulated as one loop, the fill joined the two sides across the pinch
+// and put a third triangle on edges at that point, which the exported STL,
+// where the two vertices are one again, has as non-manifold edges
+// (prefill-usbmicrodust.stl: 0 before the fill, 28 after). Split there, each
+// side is filled on its own and the patches meet only at the point.
 static void splitPinchedLoop(const std::vector<pmp::Vertex>& loop,
+                             const std::vector<int>& posId,
                              std::vector<std::vector<pmp::Vertex>>& out) {
-    std::unordered_map<pmp::IndexType, size_t> firstSeen;
+    std::unordered_map<int, size_t> firstSeen;
     std::vector<pmp::Vertex> cur;
     for (auto v : loop) {
-        auto it = firstSeen.find(v.idx());
+        auto it = firstSeen.find(posId[v.idx()]);
         if (it != firstSeen.end()) {
-            std::vector<pmp::Vertex> sub(cur.begin() + static_cast<long>(it->second), cur.end());
-            for (auto s : sub) firstSeen.erase(s.idx());
-            cur.erase(cur.begin() + static_cast<long>(it->second), cur.end());
+            // Copy the index first: the erase below removes this entry too.
+            const long first = static_cast<long>(it->second);
+            std::vector<pmp::Vertex> sub(cur.begin() + first, cur.end());
+            for (auto s : sub) firstSeen.erase(posId[s.idx()]);
+            cur.erase(cur.begin() + first, cur.end());
             if (sub.size() >= 3) out.push_back(std::move(sub));
         }
-        firstSeen[v.idx()] = cur.size();
+        firstSeen[posId[v.idx()]] = cur.size();
         cur.push_back(v);
     }
     if (cur.size() >= 3) out.push_back(std::move(cur));
@@ -840,12 +1220,16 @@ static void splitPinchedLoop(const std::vector<pmp::Vertex>& loop,
 // Minimum-weight triangulation of a simple boundary loop (Barequet & Sharir's
 // dynamic programme, O(n^3) for n loop vertices). Weight is triangle area plus
 // a small chord-length term, with a large penalty for a near-zero-area
-// triangle and for a chord that already exists as an interior edge — the fan
-// this replaces failed whenever a chord from its apex was already an edge,
-// and produced a zero-area triangle whenever three loop vertices were
-// collinear. Returns index triples into `lv`.
+// triangle and for a chord that already exists as an edge (`edgeExists`, by
+// position) — the fan this replaces failed whenever a chord from its apex was
+// already an edge, and produced a zero-area triangle whenever three loop
+// vertices were collinear. A chord that exists gets a face on each side from
+// the fill, so any face it already has makes three. Returns index triples
+// into `lv`.
+template <typename EdgeExists>
 static std::vector<std::array<int, 3>> minWeightTriangulation(const pmp::SurfaceMesh& mesh,
-                                                              const std::vector<pmp::Vertex>& lv) {
+                                                              const std::vector<pmp::Vertex>& lv,
+                                                              EdgeExists edgeExists) {
     const int n = static_cast<int>(lv.size());
     std::vector<pmp::Point> P(n);
     for (int i = 0; i < n; ++i) P[i] = mesh.position(lv[i]);
@@ -861,9 +1245,7 @@ static std::vector<std::array<int, 3>> minWeightTriangulation(const pmp::Surface
 
     auto chordIsInteriorEdge = [&](int i, int j) {
         if (j == i + 1 || (i == 0 && j == n - 1)) return false;  // a loop edge
-        auto h = mesh.find_halfedge(lv[i], lv[j]);
-        if (!h.is_valid()) return false;
-        return !(mesh.is_boundary(h) || mesh.is_boundary(mesh.opposite_halfedge(h)));
+        return edgeExists(lv[i], lv[j]);
     };
 
     std::vector<std::vector<double>> W(n, std::vector<double>(n, 0.0));
@@ -924,27 +1306,27 @@ public:
 
             nonFiniteFaces_ = 0;
 
+            // Every reader keeps every face it can place (see buildFaces()).
+            // skippedFaces_ is left counting only faces that name a vertex
+            // the file does not have.
+            BuildFacesResult built;
+            int badIndex = 0;
             if (ext == ".stl") {
-                // Use our fault-tolerant STL reader
-                skippedFaces_ = read_stl_robust(mesh_, path, nonFiniteFaces_);
-                if (skippedFaces_ > 0) {
-                    lastError_ = std::to_string(skippedFaces_) +
-                        " non-manifold face(s) skipped during import";
-                }
+                built = read_stl_robust(mesh_, path, nonFiniteFaces_);
             } else if (ext == ".ply") {
-                // Use happly-based PLY reader
-                skippedFaces_ = read_ply_robust(mesh_, path, colorsDropped_);
-                if (skippedFaces_ > 0) {
-                    lastError_ = std::to_string(skippedFaces_) +
-                        " non-manifold face(s) skipped during import";
-                }
+                built = read_ply_robust(mesh_, path, colorsDropped_, nonFiniteFaces_, badIndex);
+            } else if (ext == ".obj") {
+                built = read_obj_robust(mesh_, path, nonFiniteFaces_, badIndex);
             } else {
-                // Use PMP's reader for other formats (OBJ, OFF, etc.)
+                // PMP's reader for the rest (OFF). It does no finite check,
+                // so sweep afterwards.
                 pmp::read(mesh_, path);
-                // PMP's readers do no finite check, so sweep afterwards. The
-                // STL and PLY readers reject bad vertices at source instead,
-                // which is what keeps NaN out of the STL weld map.
                 nonFiniteFaces_ = dropNonFiniteVertices();
+            }
+            skippedFaces_ = badIndex;
+            if (built.detached > 0) {
+                lastError_ = std::to_string(built.detached) +
+                    " face(s) on non-manifold edges kept as separate patches during import";
             }
 
             loaded_ = mesh_.n_faces() > 0;
@@ -1216,6 +1598,88 @@ public:
     // removed vertex (1344061, 697602, 73177). The test that sees it is
     // global: count the halfedges into each vertex over the whole mesh and
     // compare with how many one rotation reaches.
+    // One id per distinct position (exact float coordinates, -0 == 0), for
+    // each vertex index; `shared` is set for a position held by more than one
+    // vertex (split copies, detached patches).
+    std::vector<int> positionIds(std::vector<char>* shared = nullptr) {
+        const size_t nv = mesh_.vertices_size();
+        std::vector<int> ids(nv, -1);
+        std::vector<pmp::IndexType> order;
+        order.reserve(mesh_.n_vertices());
+        for (auto v : mesh_.vertices()) order.push_back(v.idx());
+        auto key = [&](pmp::IndexType i) {
+            const auto& p = mesh_.position(pmp::Vertex(i));
+            return std::array<float, 3>{p[0] + 0.0f, p[1] + 0.0f, p[2] + 0.0f};
+        };
+        std::sort(order.begin(), order.end(), [&](pmp::IndexType a, pmp::IndexType b) { return key(a) < key(b); });
+        if (shared) shared->assign(nv, 0);
+        int next = -1;
+        for (size_t i = 0; i < order.size(); ++i) {
+            const bool same = i > 0 && key(order[i]) == key(order[i - 1]);
+            if (!same) ++next;
+            ids[order[i]] = next;
+            if (same && shared) { (*shared)[order[i]] = 1; (*shared)[order[i - 1]] = 1; }
+        }
+        return ids;
+    }
+
+    // Face counts by pair of position ids, for every edge that can differ
+    // from its in-memory count in the exported file: an edge with an end at
+    // a shared position, or one of two edges joining the same two vertices
+    // (add_face() can leave those after a refused face). Every other edge is
+    // unique by position and has at most two faces, so these are the only
+    // ones that can be non-manifold or falsely open in the exported file.
+    std::unordered_map<uint64_t, int> positionalEdgeFaces() {
+        std::vector<char> shared;
+        auto ids = positionIds(&shared);
+        auto keyOf = [&](pmp::Vertex a, pmp::Vertex b) {
+            uint64_t ia = static_cast<uint32_t>(ids[a.idx()]), ib = static_cast<uint32_t>(ids[b.idx()]);
+            if (ia > ib) std::swap(ia, ib);
+            return (ia << 32) | ib;
+        };
+        std::unordered_set<uint64_t> doubled;
+        for (auto e : mesh_.edges()) {
+            auto h = mesh_.halfedge(e, 0);
+            auto a = mesh_.from_vertex(h), b = mesh_.to_vertex(h);
+            if (shared[a.idx()] || shared[b.idx()]) continue;
+            auto first = mesh_.find_halfedge(a, b);
+            if (first.is_valid() && first != h) doubled.insert(keyOf(a, b));
+        }
+        std::unordered_map<uint64_t, int> count;
+        for (auto e : mesh_.edges()) {
+            auto h = mesh_.halfedge(e, 0);
+            auto a = mesh_.from_vertex(h), b = mesh_.to_vertex(h);
+            auto key = keyOf(a, b);
+            if (!shared[a.idx()] && !shared[b.idx()] && !doubled.count(key)) continue;
+            int n = (mesh_.is_boundary(h) ? 0 : 1) + (mesh_.is_boundary(mesh_.opposite_halfedge(h)) ? 0 : 1);
+            count[key] += n;
+        }
+        return count;
+    }
+
+    // Boundary halfedges that are open in the exported file too. A boundary
+    // edge in memory is closed in the file when another edge at the same
+    // positions carries the edge's other face: a vertex copy the reader or a
+    // rebuild made (an edge with three faces, a neighbour wound the other
+    // way), or a second edge between the same two vertices. A slicer sees no
+    // gap there, so it is not a hole; holes, boundary edges and
+    // watertightness are counted from this, and fillHoles() and
+    // weldVertices() leave such edges alone.
+    std::vector<char> openBoundaryMask() {
+        std::vector<char> open(mesh_.halfedges_size(), 0);
+        auto ids = positionIds();
+        auto faces = positionalEdgeFaces();
+        for (auto h : mesh_.halfedges()) {
+            if (!mesh_.is_boundary(h)) continue;
+            auto a = mesh_.from_vertex(h), b = mesh_.to_vertex(h);
+            uint64_t ia = static_cast<uint32_t>(ids[a.idx()]), ib = static_cast<uint32_t>(ids[b.idx()]);
+            if (ia > ib) std::swap(ia, ib);
+            auto it = faces.find((ia << 32) | ib);
+            open[h.idx()] = (it == faces.end() || it->second <= 1) ? 1 : 0;
+        }
+        return open;
+    }
+
     std::vector<char> nonManifoldVertexMask() {
         const size_t nv = mesh_.vertices_size();
         std::vector<int> incoming(nv, 0);
@@ -1262,8 +1726,14 @@ public:
             a.nonManifoldVertexCount = nmvCount;
             a.isManifold = (nmvCount == 0);
 
-            // (b) Non-manifold edges = skipped faces from reader
-            a.nonManifoldEdgeCount = skippedFaces_;
+            // (b) Non-manifold edges: edges shared by more than two faces,
+            // with vertices at the same position counted as one, as a slicer
+            // reading the exported STL sees them (see positionalEdgeFaces()).
+            {
+                int nme = 0;
+                for (const auto& kv : positionalEdgeFaces()) if (kv.second > 2) ++nme;
+                a.nonManifoldEdgeCount = nme;
+            }
 
             // (c) Watertight, Euler, genus
             a.isWatertight = (a.boundaryEdges == 0);
@@ -1277,8 +1747,31 @@ public:
                 auto compId = mesh_.add_face_property<int>("f:component", -1);
                 auto comps = analyzeComponents(compId);
                 auto wrong = orientationWrong(comps, compId);
+                // Parts as the file has them: pieces that share an edge by
+                // position (a patch the reader kept apart in memory) are one.
+                std::vector<int> parent(comps.size());
+                for (size_t i = 0; i < parent.size(); ++i) parent[i] = static_cast<int>(i);
+                std::function<int(int)> root = [&](int x) { return parent[x] == x ? x : parent[x] = root(parent[x]); };
+                {
+                    std::vector<char> shared;
+                    auto ids = positionIds(&shared);
+                    std::unordered_map<uint64_t, int> firstComp;
+                    for (auto e : mesh_.edges()) {
+                        auto h = mesh_.halfedge(e, 0);
+                        auto a = mesh_.from_vertex(h), b = mesh_.to_vertex(h);
+                        if (!shared[a.idx()] && !shared[b.idx()]) continue;
+                        auto f = mesh_.face(h);
+                        if (!f.is_valid()) f = mesh_.face(mesh_.opposite_halfedge(h));
+                        if (!f.is_valid() || compId[f] < 0) continue;
+                        uint64_t ia = static_cast<uint32_t>(ids[a.idx()]), ib = static_cast<uint32_t>(ids[b.idx()]);
+                        if (ia > ib) std::swap(ia, ib);
+                        auto ins = firstComp.emplace((ia << 32) | ib, compId[f]);
+                        if (!ins.second) parent[root(compId[f])] = root(ins.first->second);
+                    }
+                }
                 mesh_.remove_face_property(compId);
-                numComponents = static_cast<int>(comps.size());
+                numComponents = 0;
+                for (size_t i = 0; i < parent.size(); ++i) if (root(static_cast<int>(i)) == static_cast<int>(i)) ++numComponents;
                 for (size_t i = 0; i < comps.size(); ++i) if (wrong[i]) flippedCount += comps[i].faceCount;
             }
 
@@ -1295,18 +1788,23 @@ public:
             // (e) Boundary loops
             int loopCount = 0;
             if (a.boundaryEdges > 0) {
+                // A loop counts as a hole when any of its edges is open in
+                // the file (see openBoundaryMask()).
+                auto open = openBoundaryMask();
                 auto visited = mesh_.add_halfedge_property<bool>("h:visited", false);
                 const int walkCap = static_cast<int>(mesh_.n_halfedges()) + 1;
                 for (auto h : mesh_.halfedges()) {
                     if (mesh_.is_boundary(h) && !visited[h]) {
-                        ++loopCount;
+                        bool anyOpen = false;
                         auto cur = h;
                         int steps = 0;
                         do {
+                            if (open[cur.idx()]) anyOpen = true;
                             visited[cur] = true;
                             cur = mesh_.next_halfedge(cur);
                             if (++steps > walkCap) break;  // broken chain; never spin
                         } while (cur != h);
+                        if (anyOpen) ++loopCount;
                     }
                 }
                 mesh_.remove_halfedge_property(visited);
@@ -1379,8 +1877,9 @@ public:
             // refuses — the faces are dropped and the mesh is torn open
             // (organizer.stl: one merge, six faces lost, watertight → open).
             bool open = false;
-            for (auto e : mesh_.edges()) {
-                if (mesh_.is_boundary(e)) { open = true; break; }
+            {
+                auto openMask = openBoundaryMask();
+                open = std::find(openMask.begin(), openMask.end(), 1) != openMask.end();
             }
             if (!open) {
                 // The rebuild this replaces reset the import-time skipped-face
@@ -1452,32 +1951,26 @@ public:
                 vertexMap[i] = root;
             }
 
-            // Rebuild mesh
-            pmp::SurfaceMesh newMesh;
-            std::vector<pmp::Vertex> newVertexIds(V, pmp::Vertex());
-            int uniqueCount = 0;
-
+            // Rebuild through buildFaces(), so that two closed fans the merge
+            // brings onto one vertex are kept apart as they were (a vertex
+            // splitVertices() split, a pinch the reader separated) instead of
+            // being refused, and a face add_face() still refuses — a third
+            // face on an edge, a neighbour wound the other way — keeps its
+            // place with copies of its corners. Dropping it, as this used to,
+            // cut a hole in the model the file did not have.
+            std::vector<int> newIndex(V, -1);
+            FaceList list;
             for (int i = 0; i < V; ++i) {
                 if (vertexMap[i] == i) {
-                    newVertexIds[i] = newMesh.add_vertex(positions[i]);
-                    ++uniqueCount;
+                    newIndex[i] = static_cast<int>(list.positions.size());
+                    list.positions.push_back(positions[i]);
                 }
             }
-
-            // Map merged vertices to their canonical new vertex
-            for (int i = 0; i < V; ++i) {
-                if (vertexMap[i] != i) {
-                    newVertexIds[i] = newVertexIds[vertexMap[i]];
-                }
-            }
-
             int degenCount = 0;
-            int skipCount = 0;
+            std::vector<int> verts;
             for (auto f : mesh_.faces()) {
-                std::vector<pmp::Vertex> verts;
-                for (auto v : mesh_.vertices(f)) {
-                    verts.push_back(newVertexIds[static_cast<int>(v.idx())]);
-                }
+                verts.clear();
+                for (auto v : mesh_.vertices(f)) verts.push_back(newIndex[vertexMap[static_cast<int>(v.idx())]]);
 
                 // Check for degenerate (any two mapped vertices identical)
                 bool degenerate = false;
@@ -1490,13 +1983,10 @@ public:
                     ++degenCount;
                     continue;
                 }
-
-                try {
-                    newMesh.add_face(verts);
-                } catch (...) {
-                    ++skipCount;
-                }
+                list.add(verts.data(), verts.size());
             }
+            pmp::SurfaceMesh newMesh;
+            const int skipCount = buildFaces(newMesh, list.positions, list.faces, list.starts, true).refused;
 
             mesh_ = std::move(newMesh);
             skippedFaces_ = skipCount;
@@ -1531,56 +2021,117 @@ public:
     // fresh mesh with add_face() cannot produce that state, and it is the
     // path weld and split already take.
     int dropDuplicateFaces() {
-        std::map<std::vector<pmp::IndexType>, pmp::Face> firstFace;
+        // Compared by position, as the exported file has them: copies of a
+        // vertex at one position (split fans, detached patches) are one
+        // point there.
+        auto pos = positionIds();
+        auto edgeKey = [&](pmp::Vertex a, pmp::Vertex b) {
+            uint64_t ia = static_cast<uint32_t>(pos[a.idx()]), ib = static_cast<uint32_t>(pos[b.idx()]);
+            if (ia > ib) std::swap(ia, ib);
+            return (ia << 32) | ib;
+        };
+        std::unordered_map<uint64_t, int> edgeFaces;
+        for (auto f : mesh_.faces())
+            for (auto h : mesh_.halfedges(f)) ++edgeFaces[edgeKey(mesh_.from_vertex(h), mesh_.to_vertex(h))];
+        auto edgesOf = [&](pmp::Face f) {
+            std::vector<uint64_t> keys;
+            for (auto h : mesh_.halfedges(f)) keys.push_back(edgeKey(mesh_.from_vertex(h), mesh_.to_vertex(h)));
+            return keys;
+        };
+
+        std::map<std::vector<int>, pmp::Face> firstFace;
         auto drop = mesh_.add_face_property<bool>("f:dropDuplicate", false);
         int dupRemoved = 0;
         for (auto f : mesh_.faces()) {
-            std::vector<pmp::IndexType> vids;
-            for (auto v : mesh_.vertices(f)) vids.push_back(v.idx());
-            std::sort(vids.begin(), vids.end());
-            auto ins = firstFace.insert({vids, f});
+            std::vector<int> ids;
+            for (auto v : mesh_.vertices(f)) ids.push_back(pos[v.idx()]);
+            std::sort(ids.begin(), ids.end());
+            auto ins = firstFace.insert({ids, f});
             if (ins.second) continue;
-            drop[f] = true;
-            ++dupRemoved;
-            // Two copies glued to each other along every edge are a
+            auto other = ins.first->second;
+            if (drop[other]) { ins.first->second = f; continue; }
+            auto keys = edgesOf(f);
+            // Two copies glued only to each other along every edge are a
             // zero-thickness pillow: neither is part of any surface, and
             // keeping one would leave a flap with a 3-edge hole. Drop both.
-            auto other = ins.first->second;
-            bool pillow = true;
-            for (auto h : mesh_.halfedges(f)) {
-                auto o = mesh_.opposite_halfedge(h);
-                if (mesh_.is_boundary(o) || mesh_.face(o) != other) { pillow = false; break; }
+            bool pillow = true, spare = true;
+            for (auto k : keys) {
+                if (edgeFaces[k] != 2) pillow = false;
+                if (edgeFaces[k] < 3) spare = false;
             }
-            if (pillow && !drop[other]) { drop[other] = true; ++dupRemoved; }
+            if (pillow) {
+                drop[f] = drop[other] = true;
+                dupRemoved += 2;
+                for (auto k : keys) edgeFaces[k] -= 2;
+            } else if (spare) {
+                // Dropping one copy leaves every edge with two faces or more,
+                // so nothing opens. Where an edge would be left with one, the
+                // copy is what closes the surface there; it stays.
+                drop[f] = true;
+                ++dupRemoved;
+                for (auto k : keys) edgeFaces[k] -= 1;
+            }
         }
         if (dupRemoved == 0) {
             mesh_.remove_face_property(drop);
             return 0;
         }
 
-        pmp::SurfaceMesh newMesh;
-        std::vector<pmp::Vertex> vmap(mesh_.vertices_size());
+        // Rebuilt from the survivors (pmp::delete_face() on a non-manifold
+        // mesh leaves stale handles), keeping every face: one add_face()
+        // refuses gets copies of its conflicting corners (buildFaces()).
+        FaceList list;
+        std::vector<int> index(mesh_.vertices_size(), -1);
         for (auto v : mesh_.vertices()) {
-            vmap[v.idx()] = newMesh.add_vertex(mesh_.position(v));
+            index[v.idx()] = static_cast<int>(list.positions.size());
+            list.positions.push_back(mesh_.position(v));
         }
-        int skipCount = 0;
+        std::vector<int> face;
         for (auto f : mesh_.faces()) {
             if (drop[f]) continue;
-            std::vector<pmp::Vertex> verts;
-            for (auto v : mesh_.vertices(f)) verts.push_back(vmap[v.idx()]);
-            try {
-                newMesh.add_face(verts);
-            } catch (...) {
-                ++skipCount;
-            }
+            face.clear();
+            for (auto v : mesh_.vertices(f)) face.push_back(index[v.idx()]);
+            list.add(face.data(), face.size());
         }
         mesh_.remove_face_property(drop);
-        mesh_ = std::move(newMesh);
-        skippedFaces_ = skipCount;
+        pmp::SurfaceMesh rebuilt;
+        buildFaces(rebuilt, list.positions, list.faces, list.starts, true);
+        mesh_ = std::move(rebuilt);
+        skippedFaces_ = 0;
         return dupRemoved;
     }
 
+    // Edges open in the exported file (see openBoundaryMask()).
+    int openEdgeCount() {
+        auto open = openBoundaryMask();
+        return static_cast<int>(std::count(open.begin(), open.end(), 1));
+    }
+
+    // removeDegenerates() is cleanup; it must never open the file. Each fix
+    // is checked locally, but a duplicate dropped by position can still
+    // combine with a later flip or fold to leave an edge with one triangle
+    // (814663.stl: closed in, one open edge out). So the step is measured as
+    // a whole: if the result has more open edges than it started with, it is
+    // run again keeping duplicates, and if that is still worse, undone.
+    bool keepDuplicates_ = false;
     RemoveDegeneratesResult removeDegenerates(float minArea) {
+        if (!loaded_) return RemoveDegeneratesResult{};
+        const FaceList before = snapshotFaces();
+        const int openBefore = openEdgeCount();
+        auto result = removeDegeneratesOnce(minArea);
+        if (openEdgeCount() <= openBefore) return result;
+        restoreFaces(before);
+        keepDuplicates_ = true;
+        result = removeDegeneratesOnce(minArea);
+        keepDuplicates_ = false;
+        if (openEdgeCount() <= openBefore) return result;
+        restoreFaces(before);
+        RemoveDegeneratesResult none{};
+        none.facesBefore = none.facesAfter = static_cast<int>(mesh_.n_faces());
+        return none;
+    }
+
+    RemoveDegeneratesResult removeDegeneratesOnce(float minArea) {
         RemoveDegeneratesResult result{};
         if (!loaded_) return result;
 
@@ -1591,7 +2142,7 @@ public:
             if (minArea <= 0.0f) minArea = 1e-10f;
 
             bool rebuilt = false;
-            int dupRemoved = dropDuplicateFaces();
+            int dupRemoved = keepDuplicates_ ? 0 : dropDuplicateFaces();
             rebuilt = dupRemoved > 0;
 
             // --- Degenerate faces: collapse or flip, never delete. ---
@@ -1687,6 +2238,9 @@ public:
                     // see nonManifoldVertexMask(). Recomputed each pass since
                     // every edit changes the neighbourhood.
                     auto unsafe = nonManifoldVertexMask();
+                    // Edges by position, so that a flip never makes an edge
+                    // the exported STL already has (see posEdgeFaces()).
+                    loadPositionalEdges();
 
                     int fixedThisPass = 0;
                     for (auto f : degenerate) {
@@ -1718,7 +2272,26 @@ public:
                             auto o = mesh_.opposite_halfedge(shortest);
                             if (!mesh_.is_boundary(shortest) && unsafe[mesh_.to_vertex(mesh_.next_halfedge(shortest)).idx()]) return false;
                             if (!mesh_.is_boundary(o) && unsafe[mesh_.to_vertex(mesh_.next_halfedge(o)).idx()]) return false;
+                            // The collapse joins every neighbour of the
+                            // removed vertex to the kept one. Where another
+                            // vertex at the kept one's position already has
+                            // an edge to that neighbour, the file would get
+                            // that edge twice (split copies of a pinch).
+                            if (anySharedPosition_) {
+                                auto gone = mesh_.from_vertex(shortest), kept = mesh_.to_vertex(shortest);
+                                // A removed vertex with a copy at its position
+                                // (a split fan, a detached patch) leaves the
+                                // copy's edges ending where nothing meets them
+                                // any more: open in the file.
+                                (void)posEdgeFaces(gone, kept);  // reloads if stale
+                                if (fillShared_[gone.idx()]) return false;
+                                for (auto n : mesh_.vertices(gone)) {
+                                    if (n == kept || mesh_.find_halfedge(kept, n).is_valid()) continue;
+                                    if (posEdgeFaces(kept, n) > 0) return false;
+                                }
+                            }
                             mesh_.collapse(shortest);
+                            if (anySharedPosition_) posDirty_ = true;
                             return true;
                         };
 
@@ -1768,7 +2341,17 @@ public:
                             const pmp::Point pA = mesh_.position(A), pB = mesh_.position(B);
                             const pmp::Point pM = mesh_.position(M), pD = mesh_.position(D);
                             auto e = mesh_.edge(longest);
+                            // A flip makes the edge M–D. Where another vertex
+                            // at M's or D's position already has that edge, the
+                            // file would have it twice: four faces on it.
+                            const bool mdByPosition = !mesh_.find_halfedge(M, D).is_valid() && posEdgeFaces(M, D) > 0;
+                            auto flipAB = [&]() {
+                                mesh_.flip(e);
+                                addPositionalEdge(A, B, -2);
+                                addPositionalEdge(M, D, 2);
+                            };
                             if (collinear(across)) {
+                                if (mdByPosition) return false;
                                 if (!(pmp::distance(pM, pD) < smax) || !mesh_.is_flip_ok(e)) return false;
                                 // Both triangles the flip makes are collinear
                                 // too; the flip may not turn a float-noise
@@ -1783,13 +2366,13 @@ public:
                                 const int exactBefore = (faceArea(mesh_, f) < minArea ? 1 : 0) + (faceArea(mesh_, across) < minArea ? 1 : 0);
                                 const int exactAfter = exactArea(pM, pD, pA) + exactArea(pM, pB, pD);
                                 if (exactAfter > exactBefore) return false;
-                                mesh_.flip(e);
+                                flipAB();
                                 return true;
                             }
                             if (collinearPts(pB, pM, pD) || collinearPts(pM, pA, pD)) return false;
                             if (!mesh_.find_halfedge(M, D).is_valid()) {
-                                if (!mesh_.is_flip_ok(e)) return false;
-                                mesh_.flip(e);
+                                if (mdByPosition || !mesh_.is_flip_ok(e)) return false;
+                                flipAB();
                                 return true;
                             }
                             auto fold = findFace(M, B, D);
@@ -1815,6 +2398,7 @@ public:
                             mesh_.delete_face(fold);
                             bool ok = false;
                             try { mesh_.add_face(missing); ok = true; } catch (...) {}
+                            if (anySharedPosition_) posDirty_ = true;
                             if (!ok) {
                                 // Put the three faces back. The vertex that
                                 // lost its last face was marked deleted by
@@ -1823,7 +2407,7 @@ public:
                                 // at the same position.
                                 try {
                                     if (mesh_.is_deleted(gone)) {
-                                        auto fresh = mesh_.add_vertex(mesh_.position(gone));
+                                        auto fresh = mesh_.add_vertex(pmp::Point(mesh_.position(gone)));
                                         for (auto* ring : {&capRing, &acrossRing, &foldRing}) {
                                             for (auto& v : *ring) if (v == gone) v = fresh;
                                         }
@@ -1852,13 +2436,14 @@ public:
                     if (fixedThisPass == 0) break;
                 }
             }
+            clearPositionalEdges();
             result.degenerateRemoved = degenRemoved;
 
             if (degenRemoved > 0) {
                 mesh_.garbage_collection();
                 // A collapse can leave two triangles on the same three
                 // vertices — a zero-thickness sandwich. Drop those too.
-                if (dropDuplicateFaces() > 0) rebuilt = true;
+                if (!keepDuplicates_ && dropDuplicateFaces() > 0) rebuilt = true;
             }
 
             // Vertices no face uses. Isolated vertices only survive garbage
@@ -1876,6 +2461,8 @@ public:
             if (!rebuilt) skippedFaces_ = 0;  // as the in-place version did
             if (dupRemoved + degenRemoved + isoCount > 0) {
                 mesh_.garbage_collection();
+                // As after the fill: keep the mesh what its STL reads as.
+                rebuildByPosition();
                 auditConnectivity("Removing degenerate faces");
             }
 
@@ -1922,37 +2509,29 @@ public:
             }
 
             // Phase C: Rebuild mesh with selective flipping
-            pmp::SurfaceMesh newMesh;
-            int V = static_cast<int>(mesh_.n_vertices());
-
-            // Copy all vertices
+            // Faces reversed for flipped components; every face is kept (a
+            // refused one gets copies of its corners, see buildFaces()).
+            FaceList list;
+            std::vector<int> index(mesh_.vertices_size(), -1);
             for (auto v : mesh_.vertices()) {
-                newMesh.add_vertex(mesh_.position(v));
+                index[v.idx()] = static_cast<int>(list.positions.size());
+                list.positions.push_back(mesh_.position(v));
             }
-
-            // Add faces, reversing vertex order for flipped components
-            int skipCount = 0;
+            std::vector<int> verts;
             for (auto f : mesh_.faces()) {
-                std::vector<pmp::Vertex> verts;
-                for (auto v : mesh_.vertices(f)) {
-                    verts.push_back(pmp::Vertex(v.idx()));
-                }
-
-                if (needsFlip[compId[f]]) {
-                    std::reverse(verts.begin(), verts.end());
-                }
-
-                try {
-                    newMesh.add_face(verts);
-                } catch (...) {
-                    ++skipCount;
-                }
+                verts.clear();
+                for (auto v : mesh_.vertices(f)) verts.push_back(index[v.idx()]);
+                if (needsFlip[compId[f]]) std::reverse(verts.begin(), verts.end());
+                list.add(verts.data(), verts.size());
             }
 
             mesh_.remove_face_property(compId);
-            mesh_ = std::move(newMesh);
-            skippedFaces_ = skipCount;
-            result.skippedFaces = skipCount;
+            mesh_ = pmp::SurfaceMesh();
+            buildFaces(mesh_, list.positions, list.faces, list.starts, true);
+            skippedFaces_ = 0;
+            result.skippedFaces = 0;
+            // As after the fill: keep the mesh what its STL reads as.
+            rebuildByPosition();
             auditConnectivity("Fixing normals");
 
         } catch (const std::exception& e) {
@@ -2033,11 +2612,146 @@ public:
     }
     std::vector<pmp::Face> flapsToDrop_;
 
+    // Rebuild the mesh exactly as read_stl_robust() would read its exported
+    // STL: vertices merged by position in face order, then buildFaces().
+    // Isolated vertices, which an STL cannot carry, are dropped.
+    bool rebuildByPositionIfShared() {
+        std::vector<char> shared;
+        positionIds(&shared);
+        if (std::find(shared.begin(), shared.end(), 1) == shared.end()) return false;
+        rebuildByPosition();
+        return true;
+    }
+
+    void rebuildByPosition() {
+        CompareVec3 comp;
+        std::map<pmp::vec3, int, CompareVec3> ids(comp);
+        FaceList list;
+        std::vector<int> face;
+        for (auto f : mesh_.faces()) {
+            face.clear();
+            for (auto v : mesh_.vertices(f)) {
+                const pmp::Point& p = mesh_.position(v);
+                auto it = ids.find(p);
+                int id;
+                if (it == ids.end()) {
+                    id = static_cast<int>(list.positions.size());
+                    list.positions.push_back(p);
+                    ids[p] = id;
+                } else {
+                    id = it->second;
+                }
+                face.push_back(id);
+            }
+            bool repeated = false;
+            for (size_t a = 0; a < face.size() && !repeated; ++a)
+                for (size_t b = a + 1; b < face.size(); ++b)
+                    if (face[a] == face[b]) { repeated = true; break; }
+            if (!repeated) list.add(face.data(), face.size());
+        }
+        // Free the old mesh first: on a 6.8M-triangle model two meshes at
+        // once do not fit in the 2 GB the WASM heap can grow to.
+        mesh_ = pmp::SurfaceMesh();
+        buildFaces(mesh_, list.positions, list.faces, list.starts, true);
+    }
+
+    // The mesh as positions and faces, a fraction of a SurfaceMesh's size,
+    // and back (through buildFaces(), so the restored mesh is the same
+    // surface; isolated vertices are kept).
+    FaceList snapshotFaces() const {
+        FaceList list;
+        std::vector<int> index(mesh_.vertices_size(), -1);
+        for (auto v : mesh_.vertices()) {
+            index[v.idx()] = static_cast<int>(list.positions.size());
+            list.positions.push_back(mesh_.position(v));
+        }
+        std::vector<int> face;
+        for (auto f : mesh_.faces()) {
+            face.clear();
+            for (auto v : mesh_.vertices(f)) face.push_back(index[v.idx()]);
+            list.add(face.data(), face.size());
+        }
+        return list;
+    }
+    void restoreFaces(const FaceList& list) {
+        mesh_ = pmp::SurfaceMesh();
+        buildFaces(mesh_, list.positions, list.faces, list.starts, true);
+        // Vertex copies are rebuilt from indices, which can group corners
+        // differently from a reload; make it what the exported file reads as.
+        rebuildByPosition();
+    }
+
+    // Edge face counts by position during fillHolesEx(), so that no fill
+    // triangle puts a third face on an edge that the exported STL has (see
+    // positionalEdgeFaces()). Edges with an end at a shared position are kept
+    // in fillPosEdges_ and updated as faces are added; any other edge is
+    // unique by position and its count is the mesh's own.
+    std::vector<int> fillPosId_;
+    std::vector<char> fillShared_;
+    std::unordered_map<uint64_t, int> fillPosEdges_;
+    uint64_t posEdgeKey(pmp::Vertex a, pmp::Vertex b) const {
+        uint64_t ia = static_cast<uint32_t>(fillPosId_[a.idx()]), ib = static_cast<uint32_t>(fillPosId_[b.idx()]);
+        if (ia > ib) std::swap(ia, ib);
+        return (ia << 32) | ib;
+    }
+    bool posDirty_ = false;
+    bool anySharedPosition_ = false;
+    void loadPositionalEdges() {
+        fillPosId_ = positionIds(&fillShared_);
+        fillPosEdges_ = positionalEdgeFaces();
+        anySharedPosition_ = std::find(fillShared_.begin(), fillShared_.end(), 1) != fillShared_.end();
+        posDirty_ = false;
+    }
+    void clearPositionalEdges() {
+        fillPosEdges_.clear();
+        fillShared_.clear();
+        fillPosId_.clear();
+        anySharedPosition_ = false;
+    }
+    void addPositionalEdge(pmp::Vertex a, pmp::Vertex b, int faces) {
+        if (posDirty_) return;  // reloaded from the mesh on next use
+        if (fillShared_[a.idx()] || fillShared_[b.idx()]) fillPosEdges_[posEdgeKey(a, b)] += faces;
+    }
+    int posEdgeFaces(pmp::Vertex a, pmp::Vertex b) {
+        if (posDirty_) loadPositionalEdges();
+        if (fillShared_[a.idx()] || fillShared_[b.idx()]) {
+            auto it = fillPosEdges_.find(posEdgeKey(a, b));
+            return it == fillPosEdges_.end() ? 0 : it->second;
+        }
+        auto h = mesh_.find_halfedge(a, b);
+        if (!h.is_valid()) return 0;
+        return (mesh_.is_boundary(h) ? 0 : 1) + (mesh_.is_boundary(mesh_.opposite_halfedge(h)) ? 0 : 1);
+    }
+
     int fillSimpleLoop(const std::vector<pmp::Vertex>& lv, bool& anyFailed) {
         int facesAdded = 0;
         std::vector<std::array<int, 3>> tris;
         if (lv.size() <= 200) {
-            tris = minWeightTriangulation(mesh_, lv);
+            // Prefer a fill that reuses no edge that already exists by
+            // position (a third triangle on it), but only when it is as small as
+            // the plain fill, which is then the same surface (a flat hole has
+            // one area however it is triangulated). A larger clean fill slopes
+            // across the model (car-phone-holder-test.stl: two 1,750 mm²
+            // triangles, volume -7%; at +0.6% area, a 3 mm ramp). The plain
+            // fill, as 0.6.1 made it, only refuses chords that are interior
+            // edges here.
+            auto clean = minWeightTriangulation(mesh_, lv, [&](pmp::Vertex a, pmp::Vertex b) { return posEdgeFaces(a, b) > 0; });
+            auto plain = minWeightTriangulation(mesh_, lv, [&](pmp::Vertex a, pmp::Vertex b) {
+                auto h = mesh_.find_halfedge(a, b);
+                return h.is_valid() && !mesh_.is_boundary(h) && !mesh_.is_boundary(mesh_.opposite_halfedge(h));
+            });
+            auto area = [&](const std::vector<std::array<int, 3>>& ts) {
+                double sum = 0.0;
+                for (const auto& t : ts) {
+                    const pmp::Point a = mesh_.position(lv[t[0]]), b = mesh_.position(lv[t[1]]), c = mesh_.position(lv[t[2]]);
+                    const pmp::dvec3 u(double(b[0]) - a[0], double(b[1]) - a[1], double(b[2]) - a[2]);
+                    const pmp::dvec3 w(double(c[0]) - a[0], double(c[1]) - a[1], double(c[2]) - a[2]);
+                    sum += 0.5 * pmp::norm(pmp::cross(u, w));
+                }
+                return sum;
+            };
+            const double aPlain = area(plain);
+            tris = (area(clean) <= aPlain * (1.0 + 1e-4) + 1e-12) ? std::move(clean) : std::move(plain);
         } else {
             for (size_t i = 1; i + 1 < lv.size(); ++i) {
                 tris.push_back({0, static_cast<int>(i), static_cast<int>(i + 1)});
@@ -2055,15 +2769,52 @@ public:
             // If the flap is a component of its own, it goes instead.
             auto existing = findFace(tri[0], tri[1], tri[2]);
             if (existing.is_valid()) {
-                if (isIsolatedFlap(existing)) flapsToDrop_.push_back(existing);
-                anyFailed = true;
-                continue;
+                // The triangle is already there. A lone flap (no edge shared
+                // with anything, in memory or in the file) is junk and goes;
+                // so does a fin whose shared edge keeps two other triangles.
+                // Otherwise a second copy is what closes the file here (the
+                // loop's edges have one triangle in it); it is added below,
+                // and removeDegenerates() keeps it while it is needed.
+                bool dropOk = true;
+                for (int i = 0; i < 3; ++i)
+                    if (posEdgeFaces(tri[i], tri[(i + 1) % 3]) == 2) dropOk = false;
+                if (isIsolatedFlap(existing) && dropOk) {
+                    flapsToDrop_.push_back(existing);
+                    anyFailed = true;
+                    continue;
+                }
             }
             try {
                 mesh_.add_face(tri);
                 ++facesAdded;
+                for (int i = 0; i < 3; ++i) addPositionalEdge(tri[i], tri[(i + 1) % 3], 1);
             } catch (...) {
-                anyFailed = true;
+                // PMP refuses the triangle at a corner or edge that already
+                // has its faces (a pinch, an edge with three triangles). Give
+                // the refused corners copies at the same positions, fewest
+                // first, as the readers do: the patch is then its own piece
+                // in memory, and in the file, where position is all there
+                // is, the hole is closed.
+                bool added = false;
+                for (int mask : {1, 2, 4, 3, 5, 6, 7}) {
+                    std::vector<pmp::Vertex> alt = tri, fresh;
+                    for (int i = 0; i < 3; ++i) {
+                        if (mask & (1 << i)) { alt[i] = mesh_.add_vertex(pmp::Point(mesh_.position(tri[i]))); fresh.push_back(alt[i]); }
+                    }
+                    try {
+                        mesh_.add_face(alt);
+                        added = true;
+                    } catch (...) {
+                        for (auto v : fresh) mesh_.delete_vertex(v);
+                    }
+                    if (added) break;
+                }
+                if (added) {
+                    ++facesAdded;
+                    posDirty_ = true;
+                } else {
+                    anyFailed = true;
+                }
             }
         }
         return facesAdded;
@@ -2074,6 +2825,27 @@ public:
     // fillFeatures=true overrides the deliberate-geometry test, for a caller
     // that has shown the user what was left behind and been told to fill it.
     FillHolesResult fillHolesEx(int maxEdges, bool fillFeatures) {
+        FillHolesResult result = fillHolesPass(maxEdges, fillFeatures);
+        // Merging copies by position after a pass can join boundary pieces
+        // that were separate in memory into a loop that is open in the file
+        // (42821.stl: a three-edge gap beside an edge with three triangles,
+        // left open). Fill what that exposed; loops the first pass left on
+        // purpose (over maxEdges, designed openings, failures) are not
+        // counted again.
+        for (int round = 0; round < 2 && loaded_; ++round) {
+            const int leftOnPurpose = result.holesSkipped + result.holesSkippedAsFeature + result.holesFailed;
+            if (static_cast<int>(collectBoundaryLoops().size()) <= leftOnPurpose) break;
+            FillHolesResult more = fillHolesPass(maxEdges, fillFeatures);
+            if (more.holesFilled == 0 && more.flapsRemoved == 0) break;
+            result.holesFound += more.holesFilled;
+            result.holesFilled += more.holesFilled;
+            result.facesAdded += more.facesAdded;
+            result.flapsRemoved += more.flapsRemoved;
+        }
+        return result;
+    }
+
+    FillHolesResult fillHolesPass(int maxEdges, bool fillFeatures) {
         FillHolesResult result{};
         if (!loaded_) return result;
         flapsToDrop_.clear();
@@ -2091,15 +2863,20 @@ public:
             std::vector<LoopInfo> loops;
 
             int maxHalfedges = static_cast<int>(mesh_.n_halfedges());
+            // Loops with no edge open in the file (see openBoundaryMask())
+            // are not holes; filling one would lay triangles over a surface
+            // that is already there.
+            auto openMask = openBoundaryMask();
             auto visited = mesh_.add_halfedge_property<bool>("h:loopVisited", false);
             for (auto h : mesh_.halfedges()) {
                 if (mesh_.is_boundary(h) && !visited[h]) {
                     LoopInfo loop;
                     loop.start = h;
                     loop.edgeCount = 0;
-                    bool valid = true;
+                    bool valid = true, anyOpen = false;
                     auto cur = h;
                     do {
+                        if (openMask[cur.idx()]) anyOpen = true;
                         visited[cur] = true;
                         ++loop.edgeCount;
                         if (loop.edgeCount > maxHalfedges) {
@@ -2109,7 +2886,7 @@ public:
                         }
                         cur = mesh_.next_halfedge(cur);
                     } while (cur != h);
-                    if (valid) {
+                    if (valid && anyOpen) {
                         loops.push_back(loop);
                     }
                 }
@@ -2122,6 +2899,8 @@ public:
             // loop count, and every loop must be judged against the same scale.
             const double meshDiag = meshDiagonal();
             const int loopCount = static_cast<int>(loops.size());
+
+            loadPositionalEdges();
 
             // Fill each loop
             for (auto& loop : loops) {
@@ -2143,7 +2922,7 @@ public:
                     int count = 0;
                     do {
                         auto v = mesh_.to_vertex(cur);
-                        if (!v.is_valid() || v.idx() >= static_cast<int>(mesh_.n_vertices())) {
+                        if (!v.is_valid() || v.idx() >= mesh_.vertices_size() || mesh_.is_deleted(v)) {
                             loopValid = false;
                             break;
                         }
@@ -2186,7 +2965,7 @@ public:
                 // sub-loop instead, and fillSimpleLoop() refuses any triangle
                 // with a repeated vertex.
                 std::vector<std::vector<pmp::Vertex>> simpleLoops;
-                splitPinchedLoop(loopVerts, simpleLoops);
+                splitPinchedLoop(loopVerts, fillPosId_, simpleLoops);
                 if (simpleLoops.empty()) {
                     ++result.holesFailed;
                     continue;
@@ -2230,6 +3009,16 @@ public:
                 mesh_.garbage_collection();
             }
 
+            // Where vertices share a position (the copies splitVertices()
+            // made), the fill joins the two sides of a pinch by position:
+            // the triangle closing one side's gap lands on the other side's
+            // copy. The exported STL is closed there; the mesh in memory
+            // still has the two copies' edges as boundary, and reported
+            // holes the file does not have. Rebuilding by position, the way
+            // the STL reader will, makes the mesh what the file says.
+            const bool anyShared = anySharedPosition_;
+            clearPositionalEdges();
+            if (anyShared || static_cast<int>(mesh_.n_faces()) != facesBefore || result.flapsRemoved > 0) rebuildByPosition();
             auditConnectivity("Filling holes");
             result.facesAdded = static_cast<int>(mesh_.n_faces()) - facesBefore;
 
@@ -2271,7 +3060,7 @@ public:
             }
 
             // Copy all vertex positions into a growable vector
-            std::vector<pmp::Point> positions(V);
+            std::vector<pmp::Point> positions(mesh_.vertices_size());  // by index; deleted vertices leave gaps
             for (auto v : mesh_.vertices()) {
                 positions[v.idx()] = mesh_.position(v);
             }
@@ -2338,17 +3127,13 @@ public:
             }
 
             // Phase B: Mesh rebuild
-            pmp::SurfaceMesh newMesh;
-
-            // Add all vertices (original + duplicates)
-            for (size_t i = 0; i < positions.size(); ++i) {
-                newMesh.add_vertex(positions[i]);
-            }
-
-            // Add faces with remapping
-            int skipCount = 0;
+            // Every face is kept: one add_face() refuses gets copies of its
+            // conflicting corners (buildFaces()), as the readers do.
+            FaceList list;
+            list.positions.assign(positions.begin(), positions.end());
+            std::vector<int> verts;
             for (auto f : mesh_.faces()) {
-                std::vector<pmp::Vertex> verts;
+                verts.clear();
                 auto remapIt = faceVertexRemap.find(f.idx());
 
                 for (auto v : mesh_.vertices(f)) {
@@ -2359,24 +3144,20 @@ public:
                             idx = vRemap->second;
                         }
                     }
-                    verts.push_back(pmp::Vertex(idx));
+                    verts.push_back(idx);
                 }
-
-                try {
-                    newMesh.add_face(verts);
-                } catch (...) {
-                    ++skipCount;
-                }
+                list.add(verts.data(), verts.size());
             }
 
-            mesh_ = std::move(newMesh);
-            skippedFaces_ = skipCount;
+            mesh_ = pmp::SurfaceMesh();
+            buildFaces(mesh_, list.positions, list.faces, list.starts, true);
+            skippedFaces_ = 0;
             auditConnectivity("Splitting vertices");
 
             result.verticesAfter = static_cast<int>(mesh_.n_vertices());
             result.verticesAdded = result.verticesAfter - result.verticesBefore;
             result.facesAfter = static_cast<int>(mesh_.n_faces());
-            result.skippedFaces = skipCount;
+            result.skippedFaces = 0;
 
         } catch (const std::exception& e) {
             lastError_ = std::string("Error splitting vertices: ") + e.what();
@@ -2442,6 +3223,14 @@ public:
             std::transform(ext.begin(), ext.end(), ext.begin(), ::tolower);
             if (ext == ".ply") {
                 write_ply_binary(mesh_, path);
+                return true;
+            }
+            // OBJ written here: PMP writes coordinates with %.10f, a fixed
+            // ten decimals, which rounds a small model's float positions and
+            // can make two vertices one when the file is read back. %.9g
+            // carries every float exactly.
+            if (ext == ".obj") {
+                write_obj_exact(mesh_, path);
                 return true;
             }
             pmp::IOFlags flags;
@@ -2817,12 +3606,11 @@ private:
         a.surfaceArea = totalArea;
         a.volume = static_cast<float>(std::abs(totalVolume));
 
-        // Boundary edges
+        // Boundary edges, as the exported file has them (see openBoundaryMask())
         int boundary = 0;
-        for (auto e : mesh_.edges()) {
-            if (mesh_.is_boundary(e)) {
-                ++boundary;
-            }
+        {
+            auto open = openBoundaryMask();
+            for (auto h : mesh_.halfedges()) if (open[h.idx()]) ++boundary;
         }
         a.boundaryEdges = boundary;
     }
@@ -2894,20 +3682,22 @@ private:
     std::vector<std::vector<pmp::Vertex>> collectBoundaryLoops() {
         std::vector<std::vector<pmp::Vertex>> loops;
         const int maxHalfedges = static_cast<int>(mesh_.n_halfedges());
+        auto openMask = openBoundaryMask();  // holes only, as fillHolesEx() sees them
         auto visited = mesh_.add_halfedge_property<bool>("h:describeVisited", false);
         for (auto h : mesh_.halfedges()) {
             if (!mesh_.is_boundary(h) || visited[h]) continue;
             std::vector<pmp::Vertex> verts;
             auto cur = h;
             int guard = 0;
-            bool valid = true;
+            bool valid = true, anyOpen = false;
             do {
+                if (openMask[cur.idx()]) anyOpen = true;
                 visited[cur] = true;
                 verts.push_back(mesh_.to_vertex(cur));
                 if (++guard > maxHalfedges) { valid = false; break; }
                 cur = mesh_.next_halfedge(cur);
             } while (cur != h);
-            if (valid) loops.push_back(std::move(verts));
+            if (valid && anyOpen) loops.push_back(std::move(verts));
         }
         mesh_.remove_halfedge_property(visited);
         return loops;

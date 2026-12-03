@@ -17,7 +17,7 @@ export function buildIssues(a: MeshAnalysis): MeshIssue[] {
       type: "non_manifold_edges",
       severity: "error",
       count: a.nonManifoldEdgeCount,
-      message: `${a.nonManifoldEdgeCount} non-manifold edge(s) detected (faces skipped during import)`,
+      message: `${a.nonManifoldEdgeCount} non-manifold edge(s) shared by more than two triangles`,
     });
   }
 

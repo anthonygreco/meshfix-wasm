@@ -28,13 +28,14 @@ rm -rf build && bash scripts/build-wasm.sh
 npm run serve
 # Then open http://localhost:8080/tests/index.html
 
-# Release (patch / minor / major) — ALWAYS use npm version, never hand-edit package.json
-# The preversion hook runs build+test; postversion tags and pushes automatically.
-npm version patch   # 0.3.0 → 0.3.1
-npm version minor   # 0.3.0 → 0.4.0
-npm version major   # 0.3.0 → 1.0.0
-# Then publish (automation token bypasses 2FA; --ignore-scripts skips redundant rebuild):
-npm publish --ignore-scripts
+# Release: follow RELEASING.md step by step. Never hand-edit the version, never --ignore-scripts.
+# preversion (scripts/release-check.mjs) checks npm login, clean synced master, changelog heading,
+# README coverage, clean rebuild + tests and the package file list; postversion pushes commit + tag.
+npm login && npm whoami   # first, if whoami fails (401 = expired login)
+npm version minor         # or patch / major
+# wait for CI green on the release commit, then:
+npm publish               # prepublishOnly (scripts/publish-guard.mjs) refuses unless HEAD is the tag, CI passed, not yet published
+npm run verify-published  # registry has it as latest, bytes match local dist/, engine smoke test
 ```
 
 ## Testing
@@ -74,7 +75,11 @@ Tests run in the browser, not Node.js. Start the dev server with `npm run serve`
 
 - **Single C++ file**: All logic in `cpp/bindings.cpp` — Embind bindings, I/O, analysis, repairs, render data. No separate `.h/.cpp` modules.
 - **Flat C++ structs, not vectors**: Embind `register_vector` is clunky. C++ returns flat int fields (`nonManifoldVertexCount`, etc.); TypeScript's `buildIssues()` maps these to `MeshIssue[]`.
-- **Non-manifold edges don't exist in loaded meshes**: The fault-tolerant STL reader skips faces that would create them. Only non-manifold vertices (bowties) need splitting.
+- **The readers never drop a triangle**: STL, OBJ and PLY all merge points by exact position (`FaceList::mergeByPosition()` for OBJ/PLY) and go through `buildFaces()`. Closed fans meeting at one vertex get their own vertex copy; a face `add_face()` still refuses gets new copies of the conflicting corners, so it is kept as a separate patch. An STL stores positions only, so those copies merge again when the exported file is reloaded.
+- **Topology is judged by position, as a slicer sees it**: `nonManifoldEdgeCount` counts edges (by exact float position) with more than two triangles; a boundary edge is open only if its position pair has fewer than two triangles (`openBoundaryMask()`; this includes a second edge `add_face()` can leave between the same two vertices), and holes, `boundaryEdges`, `isWatertight`, `fillHoles()` and `describeHoles()` use that. After fill, removeDegenerates and fixNormals the mesh is rebuilt by position (`rebuildByPosition()`), so what the analysis reports is what a reload of the exported file reports. Harness: `research/2026-12-02-stl-round-trip/`.
+- **Fill prefers a clean patch, but always closes**: the triangulation penalizes chords that already exist by position, but that patch is used only when it is no larger in area than the plain one (a larger one slopes across the model); otherwise the hole is closed anyway, even if an edge ends up with three triangles. A triangle `add_face()` refuses gets copies of the conflicting corners. Merging by position after a pass can expose new loops, so `fillHolesEx()` runs up to two more passes. A closed file slices; an open one may not.
+- **removeDegenerates() never opens the file**: duplicates are dropped by position only when no edge is left with one triangle; the whole step is redone keeping duplicates, then undone, if the open-edge count rose.
+- **`mesh_.position(v)` is a reference into a property array**: copy it before `mesh_.add_vertex()`, which can reallocate (an ASan use-after-free, fixed 2026-12-02). Native ASan harness: `research/2026-12-02-stl-round-trip/`.
 - **PMP's `is_manifold(v)` misses hidden bowties**: it circles from `halfedge(v)` and never sees a second fan the rotation cannot reach. `nonManifoldVertexMask()` (global incoming-halfedge count vs. rotation count) is the test used by analysis, `splitVertices()` and the collapse guard. Such vertices are why a boundary loop can pass through one vertex twice and why `pmp::collapse()` beside one leaves stale handles.
 - **Every repair op audits the half-edge structure** (`auditConnectivity()`): `pmp::add_face()` accepts a repeated-vertex triangle and `delete_face()` on a non-manifold mesh leaves stale vertex handles, both without throwing; either hangs the next circulator or traps. The audit rebuilds from valid faces if it fails; `connectivityRebuilds()` should stay 0.
 - **Never `delete_face()` in place on a possibly non-manifold mesh**: rebuild from the kept faces instead (weld, split, fixNormals, duplicate removal all do). Degenerate triangles are collapsed, flipped or re-triangulated, not deleted, and never in a way that moves geometry.
@@ -94,4 +99,4 @@ Tests run in the browser, not Node.js. Start the dev server with `npm run serve`
 - PMP's `--no-heap-copy` flag removed (deprecated in Emscripten 5.x)
 - Root `package.json` has `"type": "module"` — browser works fine, Node.js ESM may conflict
 - PMP's `fill_hole()` not used (its Delaunay refinement crashes in WASM on complex boundaries); loops are filled with a minimum-weight triangulation (`minWeightTriangulation()`, O(n³), n ≤ 200) after being split into simple sub-loops
-- WASM output: ~106KB JS + ~425KB WASM
+- WASM output: ~110KB JS + ~714KB WASM

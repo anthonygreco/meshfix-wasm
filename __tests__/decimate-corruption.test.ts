@@ -58,14 +58,20 @@ describe('Decimate — connectivity after decimation', () => {
     expect(analyzer.exportMesh('/tmp/out_decimate.stl')).toBe(true);
   });
 
-  it('reports the faces it had to drop rather than dropping them silently', () => {
+  it('no longer corrupts: the reader keeps the two closed fans apart', () => {
+    // What made decimation corrupt this fixture was a vertex carrying a closed
+    // fan and a second fan that PMP's rotation never reached (a hidden bowtie),
+    // which the old STL reader built by adding triangles in file order. The
+    // reader now gives each closed fan at such a vertex its own vertex
+    // (buildFaces() in cpp/bindings.cpp), so the state decimation tripped on is
+    // never built and nothing has to be dropped. The guard in decimate() is
+    // still there for any other way into that state.
     loadFixture('corrupting-decimate.stl');
     const r = analyzer.decimate(Math.max(4, Math.round(analyzer.getVertexCount() * 0.5)), 0, 0, 0);
     expect(r.success).toBe(true);
-    // This fixture is the whole point: decimation really does corrupt it, so a
-    // zero here means the guard stopped running, not that the mesh came out clean.
-    expect(r.facesDropped).toBeGreaterThan(0);
+    expect(r.facesDropped).toBe(0);
     expect(r.facesAfter).toBeGreaterThan(0);
+    expect(analyzer.writeRenderData('/tmp/render_decimate2.bin')).toBe(true);
   });
 
   it('a clean mesh still decimates with nothing dropped', () => {

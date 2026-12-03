@@ -20,6 +20,7 @@ if(EMSCRIPTEN)
         -sMODULARIZE=1
         -sEXPORT_NAME=createMeshFixCore
         -sALLOW_MEMORY_GROWTH=1
+        -sMAXIMUM_MEMORY=4GB
         -sFORCE_FILESYSTEM=1
         -sEXPORT_EXCEPTION_HANDLING_HELPERS=1
         "SHELL:-sEXPORTED_RUNTIME_METHODS=['FS','getExceptionMessage']"
