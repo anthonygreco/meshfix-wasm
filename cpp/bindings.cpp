@@ -742,6 +742,7 @@ struct FixNormalsResult {
     int facesFlipped;
     int skippedOpen;
     int skippedFaces;
+    int facesReoriented;  // triangles turned to agree with their part (see orientationPlan())
 };
 
 struct FillHolesResult {
@@ -1680,6 +1681,109 @@ public:
         return open;
     }
 
+    // Faces to reverse so that every part agrees with itself on which way
+    // its triangles face. Each part is walked triangle to triangle across
+    // edges that have exactly two triangles by position, so a triangle the
+    // reader gave its own corner copies (one that did not fit its
+    // neighbours, such as a triangle stored the wrong way round) is reached
+    // too. Two triangles agree on an edge when they run along it in opposite
+    // directions. An edge with three or more triangles is never crossed:
+    // which way to go there is ambiguous, and that is a different defect.
+    // Within a part, the side with fewer triangles is the one marked, so the
+    // result does not depend on which triangle comes first in the file;
+    // fixNormals() then turns each whole closed part outward. A part that
+    // cannot agree with itself (a Moebius band) keeps what the walk gave it.
+    std::vector<char> orientationPlan(int* count = nullptr) {
+        const size_t nf = mesh_.faces_size();
+        std::vector<char> flip(nf, 0);
+        if (count) *count = 0;
+        std::vector<char> shared;
+        auto ids = positionIds(&shared);
+        auto keyOf = [&](pmp::Vertex a, pmp::Vertex b) {
+            uint64_t ia = static_cast<uint32_t>(ids[a.idx()]), ib = static_cast<uint32_t>(ids[b.idx()]);
+            if (ia > ib) std::swap(ia, ib);
+            return (ia << 32) | ib;
+        };
+        // Edges whose in-memory neighbour may not be the one by position: an
+        // end at a shared position, or a second edge between the same two
+        // vertices (see positionalEdgeFaces()). Their triangles are listed by
+        // position, with the direction each runs along the edge.
+        std::unordered_set<uint64_t> doubled;
+        for (auto e : mesh_.edges()) {
+            auto h = mesh_.halfedge(e, 0);
+            auto a = mesh_.from_vertex(h), b = mesh_.to_vertex(h);
+            if (shared[a.idx()] || shared[b.idx()]) continue;
+            auto first = mesh_.find_halfedge(a, b);
+            if (first.is_valid() && first != h) doubled.insert(keyOf(a, b));
+        }
+        auto special = [&](pmp::Vertex a, pmp::Vertex b) {
+            return shared[a.idx()] || shared[b.idx()] || (!doubled.empty() && doubled.count(keyOf(a, b)));
+        };
+        struct Side { int face; bool up; };
+        std::unordered_map<uint64_t, std::vector<Side>> byPos;
+        std::vector<char> isTri(nf, 0);
+        for (auto f : mesh_.faces()) {
+            int n = 0;
+            for (auto h : mesh_.halfedges(f)) { (void)h; ++n; }
+            if (n != 3) continue;
+            isTri[f.idx()] = 1;
+            for (auto h : mesh_.halfedges(f)) {
+                auto a = mesh_.from_vertex(h), b = mesh_.to_vertex(h);
+                if (ids[a.idx()] == ids[b.idx()] || !special(a, b)) continue;
+                byPos[keyOf(a, b)].push_back({static_cast<int>(f.idx()), ids[a.idx()] < ids[b.idx()]});
+            }
+        }
+        std::vector<int> part(nf, -1);
+        std::vector<int> queue, members;
+        int total = 0;
+        for (auto seed : mesh_.faces()) {
+            if (!isTri[seed.idx()] || part[seed.idx()] >= 0) continue;
+            const int id = static_cast<int>(seed.idx());
+            queue.assign(1, id);
+            members.assign(1, id);
+            part[id] = id;
+            size_t qi = 0;
+            while (qi < queue.size()) {
+                pmp::Face f(queue[qi++]);
+                for (auto h : mesh_.halfedges(f)) {
+                    auto a = mesh_.from_vertex(h), b = mesh_.to_vertex(h);
+                    if (ids[a.idx()] == ids[b.idx()]) continue;
+                    int other = -1;
+                    char rel = 0;  // 1: the neighbour must face the other way
+                    if (!special(a, b)) {
+                        auto o = mesh_.opposite_halfedge(h);
+                        if (mesh_.is_boundary(o)) continue;
+                        other = static_cast<int>(mesh_.face(o).idx());
+                    } else {
+                        auto it = byPos.find(keyOf(a, b));
+                        if (it == byPos.end() || it->second.size() != 2) continue;
+                        const bool up = ids[a.idx()] < ids[b.idx()];
+                        const auto& s0 = it->second[0];
+                        const auto& s1 = it->second[1];
+                        const Side& o = (s0.face == static_cast<int>(f.idx()) && s0.up == up) ? s1 : s0;
+                        if (o.face == static_cast<int>(f.idx())) continue;
+                        other = o.face;
+                        rel = (o.up == up) ? 1 : 0;
+                    }
+                    if (other < 0 || !isTri[other] || part[other] >= 0) continue;
+                    part[other] = id;
+                    flip[other] = flip[f.idx()] ^ rel;
+                    queue.push_back(other);
+                    members.push_back(other);
+                }
+            }
+            int marked = 0;
+            for (int m : members) marked += flip[m];
+            if (2 * marked > static_cast<int>(members.size())) {
+                for (int m : members) flip[m] ^= 1;
+                marked = static_cast<int>(members.size()) - marked;
+            }
+            total += marked;
+        }
+        if (count) *count = total;
+        return flip;
+    }
+
     std::vector<char> nonManifoldVertexMask() {
         const size_t nv = mesh_.vertices_size();
         std::vector<int> incoming(nv, 0);
@@ -1776,6 +1880,13 @@ public:
             }
 
             a.connectedComponents = numComponents;
+            // Plus triangles that disagree with the rest of their part, by
+            // position (see orientationPlan()): what fixNormals() turns.
+            {
+                int disagree = 0;
+                orientationPlan(&disagree);
+                flippedCount += disagree;
+            }
             a.flippedNormalCount = flippedCount;
 
             // Genus: only meaningful for closed surfaces
@@ -2482,6 +2593,35 @@ public:
         if (!loaded_) return result;
 
         try {
+            // Phase 0: turn each triangle that disagrees with the rest of its
+            // part (see orientationPlan()), then rebuild by position so the
+            // corner copies such a triangle was given at load join its
+            // neighbours again. Phases A-C then turn whole parts outward.
+            {
+                int reoriented = 0;
+                auto plan = orientationPlan(&reoriented);
+                if (reoriented > 0) {
+                    FaceList list;
+                    std::vector<int> index(mesh_.vertices_size(), -1);
+                    for (auto v : mesh_.vertices()) {
+                        index[v.idx()] = static_cast<int>(list.positions.size());
+                        list.positions.push_back(mesh_.position(v));
+                    }
+                    std::vector<int> verts;
+                    for (auto f : mesh_.faces()) {
+                        verts.clear();
+                        for (auto v : mesh_.vertices(f)) verts.push_back(index[v.idx()]);
+                        if (plan[f.idx()]) std::reverse(verts.begin(), verts.end());
+                        list.add(verts.data(), verts.size());
+                    }
+                    mesh_ = pmp::SurfaceMesh();
+                    buildFaces(mesh_, list.positions, list.faces, list.starts, true);
+                    rebuildByPosition();
+                    auditConnectivity("Orienting faces");
+                    result.facesReoriented = reoriented;
+                }
+            }
+
             // Phase A/B: components and which ones are wound the wrong way —
             // see analyzeComponents() and orientationWrong(); the analysis
             // reports flippedNormalCount from the same test, so what it
@@ -3834,7 +3974,8 @@ EMSCRIPTEN_BINDINGS(meshfix_core) {
         .field("componentsFlipped", &FixNormalsResult::componentsFlipped)
         .field("facesFlipped", &FixNormalsResult::facesFlipped)
         .field("skippedOpen", &FixNormalsResult::skippedOpen)
-        .field("skippedFaces", &FixNormalsResult::skippedFaces);
+        .field("skippedFaces", &FixNormalsResult::skippedFaces)
+        .field("facesReoriented", &FixNormalsResult::facesReoriented);
 
     value_object<FillHolesResult>("FillHolesResult")
         .field("holesFound", &FillHolesResult::holesFound)

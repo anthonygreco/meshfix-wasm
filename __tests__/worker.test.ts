@@ -112,6 +112,22 @@ describe('MeshFixWorker', () => {
     expect(r.holesSkippedAsFeature).toBe(2);
   });
 
+  it('repair() turns flipped triangles around (orientation-sphere-flip3)', async () => {
+    const bytes = fs.readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), 'fixtures/orientation-sphere-flip3.stl'));
+    const before = await mf.analyzeDetailed(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
+    expect(before.analysis.flippedNormalCount).toBe(3);
+    const r = await mf.repair({ weldEpsilon: 1e-6, minArea: 1e-10, maxHoleEdges: 100 });
+    expect(r.fixNormals.facesReoriented).toBe(3);
+    const out = new DataView(await mf.exportMesh('stl'));
+    let volume = 0;
+    for (let i = 0; i < out.getUint32(80, true); i++) {
+      const p = [0, 1, 2].map(k => [0, 1, 2].map(c => out.getFloat32(84 + 50 * i + 12 + 12 * k + 4 * c, true)));
+      const [a, b, c] = p;
+      volume += (a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6;
+    }
+    expect(volume).toBeCloseTo(4101.32, 1);  // the clean closed sphere's volume
+  });
+
   it('describeHoles() returns an array of 2 HoleInfo, not a string', async () => {
     await mf.analyze(borePlate());
     const holes = await mf.describeHoles();

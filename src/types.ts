@@ -61,6 +61,8 @@ export interface FixNormalsResult {
   facesFlipped: number;
   skippedOpen: number;
   skippedFaces: number;
+  /** Triangles turned to agree with the rest of their part before whole parts were turned outward. */
+  facesReoriented: number;
 }
 
 export interface FillHolesResult {
