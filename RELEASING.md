@@ -62,7 +62,9 @@ npm publish
 
 Not `--ignore-scripts`: that would skip the guard. `prepublishOnly` runs `scripts/publish-guard.mjs`, which refuses unless HEAD is the tag `v<version>` with a clean tree, the tag is on GitHub, CI passed on that commit, `dist/` is present, and this version is not already on npm. It does not rebuild.
 
-If npm asks for a one-time password, it prints a URL to approve in the browser or a prompt for the code from the authenticator app; give it, or rerun with `npm publish --otp=123456`.
+Run it in a real terminal (VS Code: Terminal → New Terminal, then `cd /home/node/repos/meshfix-wasm && npm publish`), not with `!` in a Claude Code session. The account has two-factor authentication, so npm stops before uploading and prints `Authenticate your account at:` with a link; open it, approve, and the upload goes through. npm only does that in a real terminal: under `!` it stops at once with `EOTP`. On 2026-12-03 codes from the authenticator app (`--otp=`) were rejected twice; the browser link worked.
+
+After approval npm may answer `409 Conflict ... Cannot publish over previously staged version`. That is not a failure: npm accepted the upload and holds the version for a few minutes while it checks it (for 0.7.0, about two minutes), during which `npm view <pkg>@<version>` says 404. Do not publish again and do not bump the version. Wait a few minutes, then run step 7. If it is still missing after ten minutes, `npx npm@latest stage list` shows whether it is waiting for approval (`npx npm@latest stage approve <id>`, or the Staged Packages tab on npmjs.com).
 
 ## 7. Check what was published
 
