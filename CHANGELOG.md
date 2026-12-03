@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.8.0
+
+Repair turns flipped triangles around again. 0.7.0 stopped doing it: its reader gives a triangle stored the wrong way round its own copies of its corners, which cut it off from its neighbours, so `fixNormals()` saw it as a separate one-triangle part, left it as it was, and `flippedNormalCount` read 0 while the exported file still had it facing the wrong way. A justfixstl.com user reported the repaired file "still is unprintable". 0.6.1 did turn them.
+
+- **`fixNormals()` first turns each triangle that disagrees with its neighbours**, judged by position as a slicer reads the file. It walks from triangle to triangle across edges with exactly two triangles (never across an edge with three or more), turns the smaller side of each part so the result does not depend on the order of the file, and rebuilds by position so the turned triangles join their neighbours again. A part is turned only if that leaves it with fewer wrong-way edges (two triangles running along an edge in the same direction); a surface that cannot face one way, like a Möbius strip, stays as uploaded. Then inside-out parts are turned outward as before. This runs in `MeshFix.repair()`, `MeshFixWorker.repair()`, the C++ `repair()` and the fill-features path, all of which end in `fixNormals()`.
+- **After turning, fill and `removeDegenerates()` run again** with the settings they were last called with. A flipped triangle hides the holes and zero-area triangles beside it from those steps; without this a second repair of the downloaded file found and fixed them.
+- **`flippedNormalCount` counts these triangles**, so the analysis on load reports what repair turns.
+
+### API additions
+
+- `FixNormalsResult.facesReoriented`: triangles turned to agree with their part.
+
+Measured on the exported files, read by position (`research/2026-12-03-orientation/`), on the 898-file corpus against 0.6.1 and 0.7.0, in STL, OBJ and PLY. Files whose repaired STL has a wrong-way edge: 0.6.1 0, 0.7.0 69, 0.8.0 5; wrong-way edges in total: 0, 10,063, 74. On the seven new sphere fixtures (one to 36 flipped triangles, with and without holes) every path exports the closed sphere with no wrong-way edge. Against 0.7.0, 12 files end with fewer open edges and 2 more are closed; no file has more open edges, holes, parts or wrong-way edges. The 5 files still with wrong-way edges are uploads that cannot face one way without changing the shape; 0.6.1 reached 0 on them only by leaving 10 to 201 edges with three triangles, and 0.8.0 leaves no more wrong-way edges than 0.7.0 on any of them. Closing the holes that turning uncovers adds a few edges with three triangles (at most 2% more than 0.7.0, on 13 files, each also with fewer wrong-way and open edges) and one or two zero-area triangles on 4 of them; Anthony accepted both trades on 2026-12-03, recorded in the gate script.
+
+Releases now ship only a measured gain with no regression on any file, on any metric, measured on the exported file (`RELEASING.md`, `CLAUDE.md`).
+
+New tests: `orientation.test.ts` (the sphere fixtures through the site path, the fill-features path and the C++ `repair()`; analysis on load; export with no repair keeps every triangle's direction; repairing twice changes nothing), and a `MeshFixWorker.repair()` case in `worker.test.ts`.
+
 ## 0.7.0
 
 A repaired file now loads back as repaired. On justfixstl.com a repaired STL, uploaded again, showed the same defects: the STL reader dropped every triangle `add_face()` refused and reported the gaps as holes and the edges as non-manifold, and `fillHoles()` put a third triangle on edges at pinch points. Measured on 898 files (81 local models and 817 from Thingi10K, `research/2026-12-02-stl-round-trip/`), repair → export → reload gave a different analysis on 421 files with 0.6.1 (25 of the 81 local), and on 0 now, in STL, OBJ and PLY alike.

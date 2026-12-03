@@ -64,7 +64,7 @@ Tests run in the browser, not Node.js. Start the dev server with `npm run serve`
 
 **Worker communication**: `worker-bridge.ts` provides promise-based RPC over `postMessage`. `worker.ts` is a classic worker script (no import/export). `worker-client.ts` wraps the bridge in the `MeshFixWorker` class.
 
-**Repair pipeline order**: weld → splitVertices → fillHoles → removeDegenerates → fixNormals. Order matters: removeDegenerates collapses or flips zero-area triangles (never deletes), so it runs after fillHoles to stitch the zero-area triangles a slit seam is sealed with; fixNormals must run last to orient newly-closed components.
+**Repair pipeline order**: weld → splitVertices → fillHoles → removeDegenerates → fixNormals. Order matters: removeDegenerates collapses or flips zero-area triangles (never deletes), so it runs after fillHoles to stitch the zero-area triangles a slit seam is sealed with; fixNormals must run last to orient newly-closed components. fixNormals first turns flipped triangles by position (`orientFaces()`, kept only where it lowers a part's wrong-way edges) and, if it turned any, reruns fill and removeDegenerates with their last settings, since a flipped triangle hides the holes and zero-area triangles beside it. Turning before the fill instead was measured worse (open edges up on 11 files).
 
 ## Key Files
 
