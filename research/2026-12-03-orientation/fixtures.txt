@@ -1,0 +1,7 @@
+/home/node/repos/meshfix-wasm/__tests__/fixtures/orientation-sphere-closed.stl
+/home/node/repos/meshfix-wasm/__tests__/fixtures/orientation-sphere-flip-first.stl
+/home/node/repos/meshfix-wasm/__tests__/fixtures/orientation-sphere-flip-next-to-hole.stl
+/home/node/repos/meshfix-wasm/__tests__/fixtures/orientation-sphere-flip-region.stl
+/home/node/repos/meshfix-wasm/__tests__/fixtures/orientation-sphere-flip1.stl
+/home/node/repos/meshfix-wasm/__tests__/fixtures/orientation-sphere-flip11-holes5.stl
+/home/node/repos/meshfix-wasm/__tests__/fixtures/orientation-sphere-flip3.stl

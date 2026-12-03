@@ -2,6 +2,14 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+## Shipping rule: a measured gain with no regression on any file, on any metric
+
+A change to this engine ships only if it is a measured gain with no regression on any file, on any metric. If any file gets worse on any metric, stop: do not merge or publish, and report that file, the metric and the numbers to Anthony for a decision.
+
+The measurement is taken on the exported file, read by position as a slicer reads it (`research/2026-12-03-orientation/`: open edges, edges with 3 or more triangles, wrong-way edges, triangles, volume, parts, holes, zero-area triangles, non-finite coordinates), in STL, OBJ and PLY, on the full corpus (the 898 files in `all.txt` there) and the fixtures, against the live npm version and the one before it. The engine's own analysis numbers are never enough evidence.
+
+Why: 0.7.0 stopped turning flipped triangles around, which 0.6.1 did. Its release gate checked that the engine's analysis didn't get worse, and the analysis never saw the problem: `flippedNormalCount` read 0 before and after repair on both versions while the exported file had wrong-way edges. A justfixstl.com user reported the repaired file "still is unprintable".
+
 ## Project Overview
 
 Client-side 3D mesh repair and decimation library. PMP Library (C++) compiled to WebAssembly via Emscripten, with TypeScript API for browser use. Supports STL/OBJ/OFF/PLY import and export, mesh analysis, automated repair pipeline, and QEM mesh decimation.

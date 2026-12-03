@@ -22,3 +22,4 @@ research/data/*
 !research/data/README.md
 !research/data/checksums.md5
 research/2026-12-02-stl-round-trip/engines/
+research/2026-12-03-orientation/engines/
