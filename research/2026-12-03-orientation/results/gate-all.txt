@@ -1,0 +1,154 @@
+898 files
+wrong-way edges in the exported STL, total: 0.6.1 0 | 0.7.0 10063 | candidate 77
+files improved vs 0.7.0 (STL): {"wrongWay":68}
+failures: 252 on 83 files
+
+stl: second repair changes the file: 79
+  ../2026-09-23-repair-batch/out/feb-shower-piece.repaired.stl | stl: second repair changes the file (zeroArea reversed 0 other 70 missing 70) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  ../2026-09-23-repair-batch/out/feb-test.repaired.stl | stl: second repair changes the file (zeroArea reversed 0 other 70 missing 70) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  local-models/inputs/better-lexus-key.stl | stl: second repair changes the file (triangles,edges3 reversed 1 other 0 missing 3) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  local-models/inputs/loba-smoothed.stl | stl: second repair changes the file (triangles reversed 0 other 2 missing 4) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  local-models/prefill/78533.stl | stl: second repair changes the file (triangles,openEdges,edges3,parts,volume reversed 0 other 201 missing 12) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  local-models/prefill/93957.stl | stl: second repair changes the file (triangles,openEdges,edges3,holes,volume reversed 0 other 91 missing 0) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/heldout/files/278141.stl | stl: second repair changes the file ( reversed 0 other 2 missing 2) | 0.6.1 - | 0.7.0 unchanged | candidate changed
+  thingi10k/heldout/files/46024.stl | stl: second repair changes the file (triangles,openEdges reversed 0 other 9 missing 0) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/heldout/files/814663.stl | stl: second repair changes the file (triangles,edges3 reversed 0 other 0 missing 3) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/1102667_s1.stl | stl: second repair changes the file (triangles,openEdges,edges3,holes,volume reversed 1 other 4 missing 3) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/1102667_s2.stl | stl: second repair changes the file (triangles,zeroArea,openEdges,edges3,holes,volume reversed 0 other 17 missing 0) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/1102667_s3.stl | stl: second repair changes the file (triangles,openEdges,edges3,holes,volume reversed 0 other 14 missing 1) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/138194_s1.stl | stl: second repair changes the file (zeroArea reversed 0 other 20 missing 20) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/138194_s2.stl | stl: second repair changes the file (zeroArea reversed 0 other 20 missing 20) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/138194_s3.stl | stl: second repair changes the file (zeroArea reversed 0 other 20 missing 20) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/204394_s1.stl | stl: second repair changes the file (zeroArea reversed 0 other 17 missing 17) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/204394_s2.stl | stl: second repair changes the file (zeroArea reversed 0 other 22 missing 22) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/204394_s3.stl | stl: second repair changes the file (zeroArea reversed 0 other 15 missing 15) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/41085_s1.stl | stl: second repair changes the file (zeroArea reversed 0 other 262 missing 262) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/41085_s2.stl | stl: second repair changes the file (zeroArea reversed 0 other 254 missing 254) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/41085_s3.stl | stl: second repair changes the file (zeroArea reversed 0 other 259 missing 259) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/41086_s1.stl | stl: second repair changes the file (zeroArea reversed 0 other 78 missing 78) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/41086_s2.stl | stl: second repair changes the file (zeroArea reversed 0 other 80 missing 80) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/41086_s3.stl | stl: second repair changes the file (zeroArea reversed 0 other 78 missing 78) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/41705_s1.stl | stl: second repair changes the file (zeroArea reversed 0 other 92 missing 92) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/41705_s2.stl | stl: second repair changes the file (zeroArea reversed 0 other 86 missing 86) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/41705_s3.stl | stl: second repair changes the file (zeroArea reversed 0 other 93 missing 93) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/42941_s1.stl | stl: second repair changes the file (zeroArea reversed 0 other 2 missing 2) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/42941_s2.stl | stl: second repair changes the file (zeroArea reversed 0 other 2 missing 2) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/42941_s3.stl | stl: second repair changes the file (zeroArea reversed 0 other 2 missing 2) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/45133_s1.stl | stl: second repair changes the file (zeroArea,volume reversed 0 other 16 missing 16) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/45133_s2.stl | stl: second repair changes the file (zeroArea,volume reversed 0 other 16 missing 16) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/45133_s3.stl | stl: second repair changes the file (zeroArea,volume reversed 0 other 16 missing 16) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/51332_s1.stl | stl: second repair changes the file ( reversed 0 other 12 missing 12) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/51332_s2.stl | stl: second repair changes the file (zeroArea reversed 0 other 14 missing 14) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/51332_s3.stl | stl: second repair changes the file (zeroArea reversed 0 other 14 missing 14) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/51333_s1.stl | stl: second repair changes the file ( reversed 0 other 20 missing 20) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/51333_s2.stl | stl: second repair changes the file ( reversed 0 other 20 missing 20) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/51333_s3.stl | stl: second repair changes the file ( reversed 0 other 20 missing 20) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/51355_s1.stl | stl: second repair changes the file (zeroArea reversed 0 other 160 missing 160) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  ... 39 more
+
+obj: second repair changes the file: 79
+  ../2026-09-23-repair-batch/out/feb-shower-piece.repaired.stl | obj: second repair changes the file (zeroArea reversed 0 other 70 missing 70) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  ../2026-09-23-repair-batch/out/feb-test.repaired.stl | obj: second repair changes the file (zeroArea reversed 0 other 70 missing 70) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  local-models/inputs/better-lexus-key.stl | obj: second repair changes the file (triangles,edges3 reversed 1 other 0 missing 3) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  local-models/inputs/loba-smoothed.stl | obj: second repair changes the file (triangles reversed 0 other 2 missing 4) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  local-models/prefill/78533.stl | obj: second repair changes the file (triangles,openEdges,edges3,parts,volume reversed 0 other 201 missing 12) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  local-models/prefill/93957.stl | obj: second repair changes the file (triangles,openEdges,edges3,holes,volume reversed 0 other 91 missing 0) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/heldout/files/278141.stl | obj: second repair changes the file ( reversed 0 other 2 missing 2) | 0.6.1 - | 0.7.0 unchanged | candidate changed
+  thingi10k/heldout/files/46024.stl | obj: second repair changes the file (triangles,openEdges reversed 0 other 9 missing 0) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/heldout/files/814663.stl | obj: second repair changes the file (triangles,edges3 reversed 0 other 0 missing 3) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/1102667_s1.stl | obj: second repair changes the file (triangles,openEdges,edges3,holes,volume reversed 1 other 4 missing 3) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/1102667_s2.stl | obj: second repair changes the file (triangles,zeroArea,openEdges,edges3,holes,volume reversed 0 other 17 missing 0) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/1102667_s3.stl | obj: second repair changes the file (triangles,openEdges,edges3,holes,volume reversed 0 other 14 missing 1) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/138194_s1.stl | obj: second repair changes the file (zeroArea reversed 0 other 20 missing 20) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/138194_s2.stl | obj: second repair changes the file (zeroArea reversed 0 other 20 missing 20) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/138194_s3.stl | obj: second repair changes the file (zeroArea reversed 0 other 20 missing 20) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/204394_s1.stl | obj: second repair changes the file (zeroArea reversed 0 other 17 missing 17) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/204394_s2.stl | obj: second repair changes the file (zeroArea reversed 0 other 22 missing 22) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/204394_s3.stl | obj: second repair changes the file (zeroArea reversed 0 other 15 missing 15) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/41085_s1.stl | obj: second repair changes the file (zeroArea reversed 0 other 262 missing 262) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/41085_s2.stl | obj: second repair changes the file (zeroArea reversed 0 other 254 missing 254) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/41085_s3.stl | obj: second repair changes the file (zeroArea reversed 0 other 259 missing 259) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/41086_s1.stl | obj: second repair changes the file (zeroArea reversed 0 other 78 missing 78) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/41086_s2.stl | obj: second repair changes the file (zeroArea reversed 0 other 80 missing 80) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/41086_s3.stl | obj: second repair changes the file (zeroArea reversed 0 other 78 missing 78) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/41705_s1.stl | obj: second repair changes the file (zeroArea reversed 0 other 92 missing 92) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/41705_s2.stl | obj: second repair changes the file (zeroArea reversed 0 other 86 missing 86) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/41705_s3.stl | obj: second repair changes the file (zeroArea reversed 0 other 93 missing 93) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/42941_s1.stl | obj: second repair changes the file (zeroArea reversed 0 other 2 missing 2) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/42941_s2.stl | obj: second repair changes the file (zeroArea reversed 0 other 2 missing 2) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/42941_s3.stl | obj: second repair changes the file (zeroArea reversed 0 other 2 missing 2) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/45133_s1.stl | obj: second repair changes the file (zeroArea,volume reversed 0 other 16 missing 16) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/45133_s2.stl | obj: second repair changes the file (zeroArea,volume reversed 0 other 16 missing 16) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/45133_s3.stl | obj: second repair changes the file (zeroArea,volume reversed 0 other 16 missing 16) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/51332_s1.stl | obj: second repair changes the file ( reversed 0 other 12 missing 12) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/51332_s2.stl | obj: second repair changes the file (zeroArea reversed 0 other 14 missing 14) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/51332_s3.stl | obj: second repair changes the file (zeroArea reversed 0 other 14 missing 14) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/51333_s1.stl | obj: second repair changes the file ( reversed 0 other 20 missing 20) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/51333_s2.stl | obj: second repair changes the file ( reversed 0 other 20 missing 20) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/51333_s3.stl | obj: second repair changes the file ( reversed 0 other 20 missing 20) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/51355_s1.stl | obj: second repair changes the file (zeroArea reversed 0 other 160 missing 160) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  ... 39 more
+
+ply: second repair changes the file: 79
+  ../2026-09-23-repair-batch/out/feb-shower-piece.repaired.stl | ply: second repair changes the file (zeroArea reversed 0 other 70 missing 70) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  ../2026-09-23-repair-batch/out/feb-test.repaired.stl | ply: second repair changes the file (zeroArea reversed 0 other 70 missing 70) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  local-models/inputs/better-lexus-key.stl | ply: second repair changes the file (triangles,edges3 reversed 1 other 0 missing 3) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  local-models/inputs/loba-smoothed.stl | ply: second repair changes the file (triangles reversed 0 other 2 missing 4) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  local-models/prefill/78533.stl | ply: second repair changes the file (triangles,openEdges,edges3,parts,volume reversed 0 other 201 missing 12) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  local-models/prefill/93957.stl | ply: second repair changes the file (triangles,openEdges,edges3,holes,volume reversed 0 other 91 missing 0) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/heldout/files/278141.stl | ply: second repair changes the file ( reversed 0 other 2 missing 2) | 0.6.1 - | 0.7.0 unchanged | candidate changed
+  thingi10k/heldout/files/46024.stl | ply: second repair changes the file (triangles,openEdges reversed 0 other 9 missing 0) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/heldout/files/814663.stl | ply: second repair changes the file (triangles,edges3 reversed 0 other 0 missing 3) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/1102667_s1.stl | ply: second repair changes the file (triangles,openEdges,edges3,holes,volume reversed 1 other 4 missing 3) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/1102667_s2.stl | ply: second repair changes the file (triangles,zeroArea,openEdges,edges3,holes,volume reversed 0 other 17 missing 0) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/1102667_s3.stl | ply: second repair changes the file (triangles,openEdges,edges3,holes,volume reversed 0 other 14 missing 1) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/138194_s1.stl | ply: second repair changes the file (zeroArea reversed 0 other 20 missing 20) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/138194_s2.stl | ply: second repair changes the file (zeroArea reversed 0 other 20 missing 20) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/138194_s3.stl | ply: second repair changes the file (zeroArea reversed 0 other 20 missing 20) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/204394_s1.stl | ply: second repair changes the file (zeroArea reversed 0 other 17 missing 17) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/204394_s2.stl | ply: second repair changes the file (zeroArea reversed 0 other 22 missing 22) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/204394_s3.stl | ply: second repair changes the file (zeroArea reversed 0 other 15 missing 15) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/41085_s1.stl | ply: second repair changes the file (zeroArea reversed 0 other 262 missing 262) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/41085_s2.stl | ply: second repair changes the file (zeroArea reversed 0 other 254 missing 254) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/41085_s3.stl | ply: second repair changes the file (zeroArea reversed 0 other 259 missing 259) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/41086_s1.stl | ply: second repair changes the file (zeroArea reversed 0 other 78 missing 78) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/41086_s2.stl | ply: second repair changes the file (zeroArea reversed 0 other 80 missing 80) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/41086_s3.stl | ply: second repair changes the file (zeroArea reversed 0 other 78 missing 78) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/41705_s1.stl | ply: second repair changes the file (zeroArea reversed 0 other 92 missing 92) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/41705_s2.stl | ply: second repair changes the file (zeroArea reversed 0 other 86 missing 86) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/41705_s3.stl | ply: second repair changes the file (zeroArea reversed 0 other 93 missing 93) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/42941_s1.stl | ply: second repair changes the file (zeroArea reversed 0 other 2 missing 2) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/42941_s2.stl | ply: second repair changes the file (zeroArea reversed 0 other 2 missing 2) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/42941_s3.stl | ply: second repair changes the file (zeroArea reversed 0 other 2 missing 2) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/45133_s1.stl | ply: second repair changes the file (zeroArea,volume reversed 0 other 16 missing 16) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/45133_s2.stl | ply: second repair changes the file (zeroArea,volume reversed 0 other 16 missing 16) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/45133_s3.stl | ply: second repair changes the file (zeroArea,volume reversed 0 other 16 missing 16) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/51332_s1.stl | ply: second repair changes the file ( reversed 0 other 12 missing 12) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/51332_s2.stl | ply: second repair changes the file (zeroArea reversed 0 other 14 missing 14) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/51332_s3.stl | ply: second repair changes the file (zeroArea reversed 0 other 14 missing 14) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/51333_s1.stl | ply: second repair changes the file ( reversed 0 other 20 missing 20) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/51333_s2.stl | ply: second repair changes the file ( reversed 0 other 20 missing 20) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/51333_s3.stl | ply: second repair changes the file ( reversed 0 other 20 missing 20) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  thingi10k/perturbed/files/51355_s1.stl | ply: second repair changes the file (zeroArea reversed 0 other 160 missing 160) | 0.6.1 - | 0.7.0 changed too | candidate changed
+  ... 39 more
+
+stl: wrongWay: 5
+  thingi10k/heldout/files/215386.stl | stl: wrongWay | 0.6.1 0 | 0.7.0 7 | candidate 10
+  thingi10k/heldout/files/278141.stl | stl: wrongWay | 0.6.1 0 | 0.7.0 57 | candidate 28
+  thingi10k/perturbed/files/61635_s1.stl | stl: wrongWay | 0.6.1 0 | 0.7.0 32 | candidate 13
+  thingi10k/perturbed/files/61635_s3.stl | stl: wrongWay | 0.6.1 0 | 0.7.0 33 | candidate 13
+  thingi10k/thingi/files/61635.stl | stl: wrongWay | 0.6.1 0 | 0.7.0 36 | candidate 13
+
+obj: wrongWay: 5
+  thingi10k/heldout/files/215386.stl | obj: wrongWay | 0.6.1 0 | 0.7.0 7 | candidate 10
+  thingi10k/heldout/files/278141.stl | obj: wrongWay | 0.6.1 0 | 0.7.0 57 | candidate 28
+  thingi10k/perturbed/files/61635_s1.stl | obj: wrongWay | 0.6.1 0 | 0.7.0 32 | candidate 13
+  thingi10k/perturbed/files/61635_s3.stl | obj: wrongWay | 0.6.1 0 | 0.7.0 33 | candidate 13
+  thingi10k/thingi/files/61635.stl | obj: wrongWay | 0.6.1 0 | 0.7.0 36 | candidate 13
+
+ply: wrongWay: 5
+  thingi10k/heldout/files/215386.stl | ply: wrongWay | 0.6.1 0 | 0.7.0 7 | candidate 10
+  thingi10k/heldout/files/278141.stl | ply: wrongWay | 0.6.1 0 | 0.7.0 57 | candidate 28
+  thingi10k/perturbed/files/61635_s1.stl | ply: wrongWay | 0.6.1 0 | 0.7.0 32 | candidate 13
+  thingi10k/perturbed/files/61635_s3.stl | ply: wrongWay | 0.6.1 0 | 0.7.0 33 | candidate 13
+  thingi10k/thingi/files/61635.stl | ply: wrongWay | 0.6.1 0 | 0.7.0 36 | candidate 13
