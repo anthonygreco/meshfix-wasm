@@ -1,7 +1,7 @@
 898 files
 wrong-way edges in the exported STL, total: 0.6.1 0 | 0.7.0 10063 | candidate 74
 files improved vs 0.7.0 (STL): {"edges3":1,"wrongWay":68,"openEdges":12,"holes":12,"zeroArea":20}
-failures: 207 on 59 files
+failures: 153 on 51 files
 
 stl: second repair changes the file: 51
   ../2026-09-23-repair-batch/out/feb-shower-piece.repaired.stl | stl: second repair changes the file (zeroArea reversed 0 other 70 missing 70) | 0.6.1 - | 0.7.0 changed too | candidate changed
@@ -161,75 +161,3 @@ ply: second repair changes the file: 51
   thingi10k/thingi/files/63467.stl | ply: second repair changes the file (zeroArea reversed 0 other 4 missing 4) | 0.6.1 - | 0.7.0 changed too | candidate changed
   thingi10k/thingi/files/81084.stl | ply: second repair changes the file (triangles reversed 0 other 4 missing 6) | 0.6.1 - | 0.7.0 changed too | candidate changed
   thingi10k/thingi/files/85537.stl | ply: second repair changes the file (triangles,openEdges,volume reversed 0 other 17 missing 0) | 0.6.1 - | 0.7.0 changed too | candidate changed
-
-stl: edges3: 13
-  local-models/prefill/93957.stl | stl: edges3 | 0.6.1 1152 | 0.7.0 1039 | candidate 1076
-  thingi10k/heldout/files/87343.stl | stl: edges3 | 0.6.1 71 | 0.7.0 339 | candidate 340
-  thingi10k/perturbed/files/1102667_s1.stl | stl: edges3 | 0.6.1 245 | 0.7.0 516 | candidate 517
-  thingi10k/perturbed/files/1102667_s2.stl | stl: edges3 | 0.6.1 249 | 0.7.0 526 | candidate 531
-  thingi10k/perturbed/files/1102667_s3.stl | stl: edges3 | 0.6.1 246 | 0.7.0 548 | candidate 550
-  thingi10k/perturbed/files/697602_s1.stl | stl: edges3 | 0.6.1 350 | 0.7.0 1784 | candidate 1816
-  thingi10k/perturbed/files/697602_s2.stl | stl: edges3 | 0.6.1 339 | 0.7.0 1762 | candidate 1766
-  thingi10k/perturbed/files/78533_s1.stl | stl: edges3 | 0.6.1 309 | 0.7.0 1439 | candidate 1450
-  thingi10k/perturbed/files/78533_s2.stl | stl: edges3 | 0.6.1 324 | 0.7.0 1484 | candidate 1492
-  thingi10k/perturbed/files/78533_s3.stl | stl: edges3 | 0.6.1 330 | 0.7.0 1575 | candidate 1608
-  thingi10k/perturbed/files/96131_s2.stl | stl: edges3 | 0.6.1 93 | 0.7.0 42 | candidate 43
-  thingi10k/thingi/files/1102667.stl | stl: edges3 | 0.6.1 209 | 0.7.0 511 | candidate 531
-  thingi10k/thingi/files/78533.stl | stl: edges3 | 0.6.1 282 | 0.7.0 905 | candidate 925
-
-obj: edges3: 13
-  local-models/prefill/93957.stl | obj: edges3 | 0.6.1 1152 | 0.7.0 1039 | candidate 1076
-  thingi10k/heldout/files/87343.stl | obj: edges3 | 0.6.1 71 | 0.7.0 339 | candidate 340
-  thingi10k/perturbed/files/1102667_s1.stl | obj: edges3 | 0.6.1 245 | 0.7.0 516 | candidate 517
-  thingi10k/perturbed/files/1102667_s2.stl | obj: edges3 | 0.6.1 249 | 0.7.0 526 | candidate 531
-  thingi10k/perturbed/files/1102667_s3.stl | obj: edges3 | 0.6.1 246 | 0.7.0 548 | candidate 550
-  thingi10k/perturbed/files/697602_s1.stl | obj: edges3 | 0.6.1 350 | 0.7.0 1784 | candidate 1816
-  thingi10k/perturbed/files/697602_s2.stl | obj: edges3 | 0.6.1 339 | 0.7.0 1762 | candidate 1766
-  thingi10k/perturbed/files/78533_s1.stl | obj: edges3 | 0.6.1 309 | 0.7.0 1439 | candidate 1450
-  thingi10k/perturbed/files/78533_s2.stl | obj: edges3 | 0.6.1 324 | 0.7.0 1484 | candidate 1492
-  thingi10k/perturbed/files/78533_s3.stl | obj: edges3 | 0.6.1 330 | 0.7.0 1575 | candidate 1608
-  thingi10k/perturbed/files/96131_s2.stl | obj: edges3 | 0.6.1 93 | 0.7.0 42 | candidate 43
-  thingi10k/thingi/files/1102667.stl | obj: edges3 | 0.6.1 209 | 0.7.0 511 | candidate 531
-  thingi10k/thingi/files/78533.stl | obj: edges3 | 0.6.1 282 | 0.7.0 905 | candidate 925
-
-ply: edges3: 13
-  local-models/prefill/93957.stl | ply: edges3 | 0.6.1 1152 | 0.7.0 1039 | candidate 1076
-  thingi10k/heldout/files/87343.stl | ply: edges3 | 0.6.1 71 | 0.7.0 339 | candidate 340
-  thingi10k/perturbed/files/1102667_s1.stl | ply: edges3 | 0.6.1 245 | 0.7.0 516 | candidate 517
-  thingi10k/perturbed/files/1102667_s2.stl | ply: edges3 | 0.6.1 249 | 0.7.0 526 | candidate 531
-  thingi10k/perturbed/files/1102667_s3.stl | ply: edges3 | 0.6.1 246 | 0.7.0 548 | candidate 550
-  thingi10k/perturbed/files/697602_s1.stl | ply: edges3 | 0.6.1 350 | 0.7.0 1784 | candidate 1816
-  thingi10k/perturbed/files/697602_s2.stl | ply: edges3 | 0.6.1 339 | 0.7.0 1762 | candidate 1766
-  thingi10k/perturbed/files/78533_s1.stl | ply: edges3 | 0.6.1 309 | 0.7.0 1439 | candidate 1450
-  thingi10k/perturbed/files/78533_s2.stl | ply: edges3 | 0.6.1 324 | 0.7.0 1484 | candidate 1492
-  thingi10k/perturbed/files/78533_s3.stl | ply: edges3 | 0.6.1 330 | 0.7.0 1575 | candidate 1608
-  thingi10k/perturbed/files/96131_s2.stl | ply: edges3 | 0.6.1 93 | 0.7.0 42 | candidate 43
-  thingi10k/thingi/files/1102667.stl | ply: edges3 | 0.6.1 209 | 0.7.0 511 | candidate 531
-  thingi10k/thingi/files/78533.stl | ply: edges3 | 0.6.1 282 | 0.7.0 905 | candidate 925
-
-stl: wrongWay: 1
-  thingi10k/heldout/files/215386.stl | stl: wrongWay | 0.6.1 0 | 0.7.0 7 | candidate 7
-
-obj: wrongWay: 1
-  thingi10k/heldout/files/215386.stl | obj: wrongWay | 0.6.1 0 | 0.7.0 7 | candidate 7
-
-ply: wrongWay: 1
-  thingi10k/heldout/files/215386.stl | ply: wrongWay | 0.6.1 0 | 0.7.0 7 | candidate 7
-
-stl: zeroArea: 4
-  thingi10k/perturbed/files/1102667_s2.stl | stl: zeroArea | 0.6.1 0 | 0.7.0 1 | candidate 2
-  thingi10k/perturbed/files/78533_s1.stl | stl: zeroArea | 0.6.1 2 | 0.7.0 153 | candidate 154
-  thingi10k/perturbed/files/78533_s3.stl | stl: zeroArea | 0.6.1 2 | 0.7.0 155 | candidate 157
-  thingi10k/thingi/files/1102667.stl | stl: zeroArea | 0.6.1 0 | 0.7.0 1 | candidate 2
-
-obj: zeroArea: 4
-  thingi10k/perturbed/files/1102667_s2.stl | obj: zeroArea | 0.6.1 0 | 0.7.0 1 | candidate 2
-  thingi10k/perturbed/files/78533_s1.stl | obj: zeroArea | 0.6.1 2 | 0.7.0 153 | candidate 154
-  thingi10k/perturbed/files/78533_s3.stl | obj: zeroArea | 0.6.1 2 | 0.7.0 155 | candidate 157
-  thingi10k/thingi/files/1102667.stl | obj: zeroArea | 0.6.1 0 | 0.7.0 1 | candidate 2
-
-ply: zeroArea: 4
-  thingi10k/perturbed/files/1102667_s2.stl | ply: zeroArea | 0.6.1 0 | 0.7.0 1 | candidate 2
-  thingi10k/perturbed/files/78533_s1.stl | ply: zeroArea | 0.6.1 2 | 0.7.0 153 | candidate 154
-  thingi10k/perturbed/files/78533_s3.stl | ply: zeroArea | 0.6.1 2 | 0.7.0 155 | candidate 157
-  thingi10k/thingi/files/1102667.stl | ply: zeroArea | 0.6.1 0 | 0.7.0 1 | candidate 2

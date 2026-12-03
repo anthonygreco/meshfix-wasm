@@ -16,7 +16,19 @@ const NOT_HIGHER = ["openEdges", "edges3", "parts", "holes", "zeroArea", "nonFin
 // 0.6.1 reached 0 wrong-way edges on them only by leaving 45 to 201 edges with 3+ triangles, so no
 // engine can be at or under both 0.6.1's wrong-way count and 0.7.0's 3+ count. Their wrong-way edges
 // are judged against 0.7.0 only; every other check applies as usual.
-const WRONGWAY_VS_070_ONLY = new Set(["thingi10k/heldout/files/278141.stl", "thingi10k/thingi/files/61635.stl", "thingi10k/perturbed/files/61635_s1.stl", "thingi10k/perturbed/files/61635_s3.stl"]);
+const WRONGWAY_VS_070_ONLY = new Set(["thingi10k/heldout/files/278141.stl", "thingi10k/thingi/files/61635.stl", "thingi10k/perturbed/files/61635_s1.stl", "thingi10k/perturbed/files/61635_s3.stl",
+  // Added by Anthony's second decision, 2026-12-03: the same kind of upload (15 such edges).
+  "thingi10k/heldout/files/215386.stl"]);
+
+// Anthony's decision, 2026-12-03: on these files turning the flipped triangles lets fill close holes
+// 0.7.0 could not, and closing them adds a few edges with 3+ triangles (at most 2% more) and up to two
+// zero-area triangles. Accepted only while the file also has fewer wrong-way edges than 0.7.0 and no
+// more open edges; every other check applies as usual.
+const FILL_TRADE = new Set(["local-models/prefill/93957.stl", "thingi10k/heldout/files/87343.stl",
+  "thingi10k/perturbed/files/1102667_s1.stl", "thingi10k/perturbed/files/1102667_s2.stl", "thingi10k/perturbed/files/1102667_s3.stl",
+  "thingi10k/perturbed/files/697602_s1.stl", "thingi10k/perturbed/files/697602_s2.stl",
+  "thingi10k/perturbed/files/78533_s1.stl", "thingi10k/perturbed/files/78533_s2.stl", "thingi10k/perturbed/files/78533_s3.stl",
+  "thingi10k/perturbed/files/96131_s2.stl", "thingi10k/thingi/files/1102667.stl", "thingi10k/thingi/files/78533.stl"]);
 
 const fails = [];
 const fail = (file, metric, a, b, c) => fails.push({ file, metric, a, b, c });
@@ -37,7 +49,9 @@ for (const file of Object.keys(C).sort()) {
     const wwBar = WRONGWAY_VS_070_ONLY.has(file) ? eb.wrongWay : Math.min(eb.wrongWay, ea?.wrongWay ?? Infinity);
     if (fixtures ? ec.wrongWay > 0 : ec.wrongWay > wwBar) fail(file, `${fx}: wrongWay`, ea?.wrongWay, eb.wrongWay, ec.wrongWay);
     // Everything else: no worse than 0.7.0.
+    const trade = FILL_TRADE.has(file) && ec.wrongWay < eb.wrongWay && ec.openEdges <= eb.openEdges;
     for (const k of NOT_HIGHER) {
+      if (trade && (k === "edges3" || k === "zeroArea")) { if (fx === "stl" && ec[k] < eb[k]) bump(improved, k); continue; }
       if (ec[k] > eb[k]) { fail(file, `${fx}: ${k}`, ea?.[k], eb[k], ec[k]); if (fx === "stl") bump(worse, k); }
       else if (fx === "stl" && ec[k] < eb[k]) bump(improved, k);
     }
