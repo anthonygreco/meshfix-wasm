@@ -1,0 +1,5 @@
+ASan/UBSan native build of the branch (research/2026-12-02-stl-round-trip/native/), site repair path, 898 files: 894 OK under 900 s; the 4 that timed out, rerun with a 2 h limit:
+OK 869s research/data/thingi10k/heldout/files/112798.stl
+OK 1117s research/2026-09-23-repair-batch/out/feb-loba-smoothed.repaired.stl
+OK 1244s research/data/local-models/inputs/loba-smoothed.stl
+OK 3626s research/data/thingi10k/thingi/files/1772309.stl
