@@ -1,0 +1,164 @@
+damaged/files/1013014.mix.stl in 10272 pts, out tris 27722, foreign 37 7.34714797
+damaged/files/1013014.mix2.stl in 4817 pts, out tris 14124, foreign 18 1.849713972
+damaged/files/101647.mix.stl in 3776 pts, out tris 8764, foreign 11 1.5414283107
+damaged/files/103742.mix2.stl in 4962 pts, out tris 14867, foreign 10 0,0,0 | -0.
+damaged/files/1043471.mix2.stl in 1266 pts, out tris 3678, foreign 9 9.84131911495
+damaged/files/105858.mix2.stl in 11052 pts, out tris 32086, foreign 31 8.33254105
+damaged/files/1063856.mix.stl in 14040 pts, out tris 29854, foreign 5 1.222366663
+damaged/files/1063856.mix2.stl in 8723 pts, out tris 20978, foreign 14 6.701850035
+damaged/files/108785.mix2.stl in 5045 pts, out tris 12242, foreign 11 2.242077542
+damaged/files/109131.mix.stl in 3845 pts, out tris 8442, foreign 20 1.3424439288
+damaged/files/109131.mix2.stl in 2313 pts, out tris 5782, foreign 10 0,0,0 | 0,0,
+damaged/files/1102667.mix.stl in 5752 pts, out tris 13577, foreign 40 2.312142466
+damaged/files/1102667.mix2.stl in 3185 pts, out tris 7801, foreign 15 8.3657518320
+damaged/files/110934.mix2.stl in 4815 pts, out tris 14488, foreign 25 1.779705101
+damaged/files/111959.dup.stl in 14401 pts, out tris 25785, foreign 14 8.98330406
+damaged/files/111959.mix.stl in 12074 pts, out tris 24570, foreign 51 9.80628665
+damaged/files/111959.mix2.stl in 1937 pts, out tris 5434, foreign 12 9.7530373117
+damaged/files/113999.dup.stl in 16612 pts, out tris 33656, foreign 13 0,0,0 | 0,
+damaged/files/113999.mix.stl in 16224 pts, out tris 36124, foreign 28 6.03539248
+damaged/files/113999.mix2.stl in 7203 pts, out tris 18122, foreign 0  sha 3534930
+damaged/files/1146187.mix2.stl in 981 pts, out tris 2387, foreign 6 7.760390895430
+damaged/files/115733.mix.stl in 6963 pts, out tris 15253, foreign 22 9.682972388
+damaged/files/115733.mix2.stl in 5254 pts, out tris 14717, foreign 18 5.605193857
+damaged/files/117000.mix2.stl in 9197 pts, out tris 22704, foreign 16 7.108366719
+damaged/files/118916.mix.stl in 2252 pts, out tris 5152, foreign 10 1.6264871275
+damaged/files/124249.mix2.stl in 5795 pts, out tris 13961, foreign 7 4.8358810003
+damaged/files/126542.mix.stl in 17966 pts, out tris 50258, foreign 161 5.2674809
+damaged/files/126542.mix2.stl in 5585 pts, out tris 19248, foreign 3 0,0,0 | 0,0,
+damaged/files/1312963.dup.stl in 10006 pts, out tris 20037, foreign 6 1.731892798
+damaged/files/1312963.mix.stl in 9423 pts, out tris 25417, foreign 24 6.837635856
+damaged/files/131326.mix2.stl in 2253 pts, out tris 5327, foreign 7 1.11823617453
+damaged/files/132053.mix2.stl in 1000 pts, out tris 3102, foreign 11 4.7644147787
+damaged/files/133989.mix.stl in 8814 pts, out tris 19616, foreign 24 6.350404380
+damaged/files/133989.mix2.stl in 5973 pts, out tris 14792, foreign 0  sha 2dffa15
+damaged/files/1344061.mix.stl in 16085 pts, out tris 43929, foreign 123 1.1624191
+damaged/files/1344061.mix2.stl in 9373 pts, out tris 22749, foreign 17 7.809156081
+damaged/files/135675.mix.stl in 9639 pts, out tris 21008, foreign 26 1.695571141
+damaged/files/135675.mix2.stl in 6329 pts, out tris 18195, foreign 8 4.7644147787
+damaged/files/1368064.mix.stl in 13196 pts, out tris 35270, foreign 93 0,0,0 | 0,
+damaged/files/1368073.duprev.stl in 15319 pts, out tris 30795, foreign 12 1.02179881
+damaged/files/1368073.mix.stl in 13203 pts, out tris 29662, foreign 52 3.61535003
+damaged/files/1368073.mix2.stl in 5228 pts, out tris 15760, foreign 20 0,0,0 | 0,0
+damaged/files/1432739.mix2.stl in 2856 pts, out tris 6926, foreign 19 -25.14313888
+damaged/files/1436278.mix.stl in 7408 pts, out tris 16069, foreign 14 5.739718509
+damaged/files/1458683.mix2.stl in 14909 pts, out tris 36518, foreign 32 8.86881798
+damaged/files/1458688.mix.stl in 3833 pts, out tris 8506, foreign 6 1.94304045063
+damaged/files/1458688.mix2.stl in 3627 pts, out tris 8978, foreign 8 2.78592147692
+damaged/files/1494102.duprev.stl in 11848 pts, out tris 23712, foreign 7 2.242077542
+damaged/files/1494102.mix2.stl in 8780 pts, out tris 21131, foreign 23 6.742627820
+damaged/files/1681121.mix.stl in 5778 pts, out tris 12935, foreign 5 4.1151932001
+damaged/files/170991.mix.stl in 7777 pts, out tris 18204, foreign 4 2.5531658019
+damaged/files/178199.mix.stl in 2329 pts, out tris 5287, foreign 11 0,0,0 | 0,0,
+damaged/files/222687.mix.stl in 16160 pts, out tris 34459, foreign 27 1.24246128
+damaged/files/238415.mix.stl in 5507 pts, out tris 12368, foreign 5 1.4153114489
+damaged/files/238415.mix2.stl in 1465 pts, out tris 3737, foreign 7 1.17288681463
+damaged/files/243014.duprev.stl in 8466 pts, out tris 17184, foreign 7 0,0,0 | 0,0,
+damaged/files/243014.mix.stl in 8323 pts, out tris 18788, foreign 7 6.1212920817
+damaged/files/243014.mix2.stl in 5443 pts, out tris 16042, foreign 15 -28.1843872
+damaged/files/257589.dup.stl in 7827 pts, out tris 15609, foreign 7 3.3631163143
+damaged/files/257589.mix.stl in 6439 pts, out tris 13989, foreign 19 2.150993142
+damaged/files/265590.mix.stl in 9735 pts, out tris 21332, foreign 35 3.981088937
+damaged/files/285602.mix.stl in 14086 pts, out tris 31030, foreign 73 1.02831485
+damaged/files/285602.mix2.stl in 12619 pts, out tris 30603, foreign 20 6.66009134
+damaged/files/286886.mix.stl in 5860 pts, out tris 12676, foreign 19 4.224074090
+damaged/files/301922.mix2.stl in 1322 pts, out tris 3343, foreign 6 4.37205120869
+damaged/files/313917.mix.stl in 7042 pts, out tris 18615, foreign 0  sha 196b102
+damaged/files/313917.mix2.stl in 7030 pts, out tris 19919, foreign 7 0,0,0 | 0,0,
+damaged/files/314588.dup.stl in 3551 pts, out tris 7104, foreign 5 5.60519385729
+damaged/files/314588.mix.stl in 3158 pts, out tris 6930, foreign 8 4.48415508583
+damaged/files/347935.mix.stl in 3012 pts, out tris 6525, foreign 15 2.1561779470
+damaged/files/347935.mix2.stl in 2564 pts, out tris 6187, foreign 6 0,0,0 | 0,0,0
+damaged/files/365370.mix2.stl in 10004 pts, out tris 24034, foreign 15 55.8749504
+damaged/files/38492.mix.stl in 9528 pts, out tris 20820, foreign 63 2.172012619
+damaged/files/38492.mix2.stl in 6862 pts, out tris 16637, foreign 15 7.833258415
+damaged/files/38557.duprev.stl in 17391 pts, out tris 34795, foreign 9 1.180790137
+damaged/files/38557.mix.stl in 16510 pts, out tris 44525, foreign 68 9.86514118
+damaged/files/38557.mix2.stl in 7019 pts, out tris 19856, foreign 18 3.092665710
+damaged/files/39806.mix.stl in 16187 pts, out tris 35448, foreign 83 9.80908925
+damaged/files/39806.mix2.stl in 13384 pts, out tris 32904, foreign 18 6.05360936
+damaged/files/39950.mix.stl in 2059 pts, out tris 4638, foreign 21 9.1084400181
+damaged/files/39950.mix2.stl in 1467 pts, out tris 3455, foreign 10 1.9499068131
+damaged/files/40009.mix.stl in 2220 pts, out tris 4756, foreign 0  sha 57a8a6d2
+damaged/files/41939.dup.stl in 17443 pts, out tris 35015, foreign 6 2.662467082
+damaged/files/41939.mix2.stl in 15924 pts, out tris 38601, foreign 16 1.25229839
+damaged/files/42372.mix2.stl in 4859 pts, out tris 12539, foreign 8 3.4892331761
+damaged/files/425319.mix.stl in 3965 pts, out tris 10590, foreign 54 2.001054207
+damaged/files/42821.mix2.stl in 3567 pts, out tris 10097, foreign 0  sha a0285b4
+damaged/files/428602.mix2.stl in 10171 pts, out tris 24440, foreign 22 4.67052778
+damaged/files/429307.mix2.stl in 12186 pts, out tris 29201, foreign 31 2.80259692
+damaged/files/462526.mix.stl in 1644 pts, out tris 4611, foreign 3 2.52233723578
+damaged/files/472118.mix.stl in 2525 pts, out tris 5790, foreign 13 1.8589625427
+damaged/files/472129.dup.stl in 11277 pts, out tris 22543, foreign 6 3.166934529
+damaged/files/472133.mix.stl in 1803 pts, out tris 3948, foreign 10 1.2287986233
+damaged/files/472201.mix.stl in 2719 pts, out tris 6033, foreign 7 1.65136659145
+damaged/files/51911.mix.stl in 5300 pts, out tris 14004, foreign 0  sha 5bbb1ba
+damaged/files/51911.mix2.stl in 5189 pts, out tris 14842, foreign 2 1.1463800668
+damaged/files/52054.dup.stl in 18281 pts, out tris 36550, foreign 6 2.101947696
+damaged/files/52054.mix2.stl in 13363 pts, out tris 38462, foreign 35 1.05147831
+damaged/files/53449.mix.stl in 6152 pts, out tris 16725, foreign 55 2.555968398
+damaged/files/53449.mix2.stl in 4404 pts, out tris 11404, foreign 15 3.482506943
+damaged/files/53466.mix.stl in 1524 pts, out tris 3314, foreign 4 2.28411649684
+damaged/files/53466.mix2.stl in 1506 pts, out tris 3638, foreign 12 6.0255833965
+damaged/files/543707.mix2.stl in 7912 pts, out tris 18956, foreign 16 3.560699397
+damaged/files/550198.dup.stl in 14769 pts, out tris 29614, foreign 6 6.784975060
+damaged/files/550198.mix.stl in 13643 pts, out tris 29886, foreign 31 9.94641649
+damaged/files/550198.mix2.stl in 5896 pts, out tris 14285, foreign 8 1.3032075718
+damaged/files/591237.mix.stl in 806 pts, out tris 1764, foreign 6 0,0,4.51520785
+damaged/files/601643.dup.stl in 11239 pts, out tris 23024, foreign 10 1.40129846
+damaged/files/601643.mix2.stl in 9810 pts, out tris 23879, foreign 7 5.5911808726
+damaged/files/609436.mix.stl in 9681 pts, out tris 28894, foreign 20 -56.0803871
+damaged/files/621686.mix.stl in 7977 pts, out tris 17290, foreign 10 5.941785748
+damaged/files/63467.mix.stl in 8928 pts, out tris 24150, foreign 17 3.587324068
+damaged/files/63557.mix.stl in 8755 pts, out tris 19220, foreign 81 6.360493729
+damaged/files/63557.mix2.stl in 7083 pts, out tris 17148, foreign 6 2.5559683989
+damaged/files/636818.mix2.stl in 4528 pts, out tris 10743, foreign 8 14.211490631
+damaged/files/64316.mix.stl in 14164 pts, out tris 31340, foreign 29 1.04386926
+damaged/files/64316.mix2.stl in 5755 pts, out tris 16890, foreign 5 4.3482291347
+damaged/files/68370.mix.stl in 1427 pts, out tris 3136, foreign 6 2.38220738935
+damaged/files/69268.mix2.stl in 4032 pts, out tris 9913, foreign 9 3.12895934099
+damaged/files/697207.mix2.stl in 2482 pts, out tris 5879, foreign 9 1.93757538662
+damaged/files/697602.del.stl in 5798 pts, out tris 15156, foreign 11 1.206293770
+damaged/files/697602.mix.stl in 2566 pts, out tris 8093, foreign 13 1.4661505572
+damaged/files/70064.mix.stl in 10420 pts, out tris 23028, foreign 10 2.77457095
+damaged/files/70064.mix2.stl in 8304 pts, out tris 20409, foreign 12 6.847304816
+damaged/files/740393.dup.stl in 18717 pts, out tris 37441, foreign 19 1.40129846
+damaged/files/740393.mix.stl in 18683 pts, out tris 41519, foreign 56 1.36639211
+damaged/files/740393.mix2.stl in 13905 pts, out tris 40433, foreign 40 6.97566375
+damaged/files/76898.mix2.stl in 2946 pts, out tris 7083, foreign 5 2.09353990570
+damaged/files/77463.dup.stl in 13158 pts, out tris 26331, foreign 6 1.401298464
+damaged/files/77463.mix.stl in 13158 pts, out tris 28646, foreign 75 9.24604752
+damaged/files/77463.mix2.stl in 12601 pts, out tris 30454, foreign 13 2.25569816
+damaged/files/779999.mix2.stl in 1052 pts, out tris 2513, foreign 10 -1.645044445
+damaged/files/78220.mix2.stl in 7591 pts, out tris 21660, foreign 29 2.802596928
+damaged/files/78224.mix.stl in 8106 pts, out tris 18134, foreign 45 5.922447829
+damaged/files/78224.mix2.stl in 7413 pts, out tris 18554, foreign 6 5.7357948741
+damaged/files/789072.dup.stl in 18169 pts, out tris 36365, foreign 4 2.942726775
+damaged/files/789072.duprev.stl in 18169 pts, out tris 36388, foreign 15 4.34402523
+damaged/files/789072.mix.stl in 18085 pts, out tris 39402, foreign 106 9.5036061
+damaged/files/789072.mix2.stl in 15521 pts, out tris 37566, foreign 19 1.19701717
+damaged/files/814663.mix2.stl in 1062 pts, out tris 2632, foreign 6 8.23543107483
+damaged/files/838514.mix.stl in 13409 pts, out tris 29264, foreign 19 2.70450603
+damaged/files/838514.mix2.stl in 4941 pts, out tris 12116, foreign 5 4.4841550858
+damaged/files/849724.mix.stl in 614 pts, out tris 1369, foreign 6 2.214051573633
+damaged/files/85430.mix.stl in 2667 pts, out tris 7313, foreign 18 1.9846590150
+damaged/files/85887.mix.stl in 10660 pts, out tris 23787, foreign 15 2.96795014
+damaged/files/87657.mix2.stl in 5092 pts, out tris 11955, foreign 4 9.1084400181
+damaged/files/90275.mix.stl in 18358 pts, out tris 40322, foreign 25 1.33040677
+damaged/files/90275.mix2.stl in 8530 pts, out tris 20719, foreign 15 4.946583579
+damaged/files/91285.mix.stl in 12036 pts, out tris 26449, foreign 5 0,0,0 | 0,0
+damaged/files/91285.mix2.stl in 9636 pts, out tris 23022, foreign 17 1.975830834
+damaged/files/914684.mix.stl in 7796 pts, out tris 16984, foreign 27 5.107732902
+damaged/files/914684.mix2.stl in 6875 pts, out tris 16531, foreign 12 2.802596928
+damaged/files/93882.mix.stl in 4524 pts, out tris 9865, foreign 14 3.2470888015
+damaged/files/94085.mix.stl in 7502 pts, out tris 16570, foreign 40 5.349036498
+damaged/files/94085.mix2.stl in 4795 pts, out tris 11772, foreign 6 4.8480091094
+damaged/files/94677.mix2.stl in 1306 pts, out tris 3140, foreign 6 3.92363570010
+damaged/files/954132.mix.stl in 17840 pts, out tris 48049, foreign 57 1.32435316
+damaged/files/954132.mix2.stl in 9421 pts, out tris 22540, foreign 18 6.025583396
+damaged/files/956446.mix.stl in 17072 pts, out tris 45815, foreign 6 6.240800419
+damaged/files/96675.dup.stl in 5625 pts, out tris 11242, foreign 5 65.612335205
+damaged/files/96675.mix2.stl in 1814 pts, out tris 4333, foreign 10 1.4099865148
+damaged/files/996800.mix.stl in 12402 pts, out tris 34726, foreign 34 0,1.326513
+damaged/files/996800.mix2.stl in 6612 pts, out tris 16266, foreign 5 4.4068703651
+damaged/files/996806.mix.stl in 2990 pts, out tris 6577, foreign 6 2.25609052756

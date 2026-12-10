@@ -167,7 +167,8 @@ static BuildFacesResult buildFaces(pmp::SurfaceMesh& mesh,
     struct Use { int q; int k; bool out; };
     std::vector<Use> uses;
     std::vector<int> parent;
-    std::vector<char> linkedPrev, linkedNext;
+    std::vector<char> linkedPrev, linkedNext, closed;
+    std::vector<int> rootOrder;
     for (size_t v = 0; v < nv; ++v) {
         const size_t k = vStart[v + 1] - vStart[v];
         if (k < 2) continue;
@@ -194,13 +195,12 @@ static BuildFacesResult buildFaces(pmp::SurfaceMesh& mesh,
             i = j;
         }
         // Classes, in order of first corner, with whether each is closed.
-        std::vector<int> rootOrder;
-        std::unordered_map<int, bool> closed;
+        rootOrder.clear();
+        closed.assign(k, 2);  // 2: not seen yet
         for (size_t i = 0; i < k; ++i) {
             int r = find(static_cast<int>(i));
-            auto it = closed.find(r);
-            if (it == closed.end()) { closed[r] = true; rootOrder.push_back(r); it = closed.find(r); }
-            if (!linkedPrev[i] || !linkedNext[i]) it->second = false;
+            if (closed[r] == 2) { closed[r] = 1; rootOrder.push_back(r); }
+            if (!linkedPrev[i] || !linkedNext[i]) closed[r] = 0;
         }
         if (rootOrder.size() < 2) continue;
         bool anyOpen = false;
@@ -244,10 +244,14 @@ static BuildFacesResult buildFaces(pmp::SurfaceMesh& mesh,
             auto it = cornerHandle.find(c);
             verts.push_back(it != cornerHandle.end() ? it->second : handle[faces[c]]);
         }
-        try {
-            mesh.add_face(verts);
-            continue;
-        } catch (...) {}
+        // add_face()'s up-front tests are passes(); asking first avoids a
+        // thrown exception per refused face.
+        if (passes(verts)) {
+            try {
+                mesh.add_face(verts);
+                continue;
+            } catch (...) {}
+        }
         if (!keepRefused) { ++res.refused; continue; }
 
         // Choices per corner: its own vertex, up to three copies made for
@@ -1607,21 +1611,23 @@ public:
     std::vector<int> positionIds(std::vector<char>* shared = nullptr) {
         const size_t nv = mesh_.vertices_size();
         std::vector<int> ids(nv, -1);
-        std::vector<pmp::IndexType> order;
+        // Keys are copied out once and sorted with their vertex, rather than
+        // read through the mesh on every comparison.
+        struct Keyed { std::array<float, 3> k; pmp::IndexType i; };
+        std::vector<Keyed> order;
         order.reserve(mesh_.n_vertices());
-        for (auto v : mesh_.vertices()) order.push_back(v.idx());
-        auto key = [&](pmp::IndexType i) {
-            const auto& p = mesh_.position(pmp::Vertex(i));
-            return std::array<float, 3>{p[0] + 0.0f, p[1] + 0.0f, p[2] + 0.0f};
-        };
-        std::sort(order.begin(), order.end(), [&](pmp::IndexType a, pmp::IndexType b) { return key(a) < key(b); });
+        for (auto v : mesh_.vertices()) {
+            const auto& p = mesh_.position(v);
+            order.push_back({{p[0] + 0.0f, p[1] + 0.0f, p[2] + 0.0f}, v.idx()});
+        }
+        std::sort(order.begin(), order.end(), [](const Keyed& a, const Keyed& b) { return a.k < b.k; });
         if (shared) shared->assign(nv, 0);
         int next = -1;
         for (size_t i = 0; i < order.size(); ++i) {
-            const bool same = i > 0 && key(order[i]) == key(order[i - 1]);
+            const bool same = i > 0 && order[i].k == order[i - 1].k;
             if (!same) ++next;
-            ids[order[i]] = next;
-            if (same && shared) { (*shared)[order[i]] = 1; (*shared)[order[i - 1]] = 1; }
+            ids[order[i].i] = next;
+            if (same && shared) { (*shared)[order[i].i] = 1; (*shared)[order[i - 1].i] = 1; }
         }
         return ids;
     }
@@ -2189,17 +2195,45 @@ public:
             return keys;
         };
 
-        std::map<std::vector<int>, pmp::Face> firstFace;
+        // The first face seen on each set of positions. Faces of up to four
+        // corners (all of them, in practice) are kept in a hash table.
+        struct SmallKey {
+            std::array<int, 4> v;
+            bool operator==(const SmallKey& o) const { return v == o.v; }
+        };
+        struct SmallKeyHash {
+            size_t operator()(const SmallKey& k) const {
+                uint64_t h = 0x9E3779B97F4A7C15ull;
+                for (int x : k.v) { h ^= static_cast<uint32_t>(x) + 0x9E3779B97F4A7C15ull + (h << 6) + (h >> 2); h *= 0xBF58476D1CE4E5B9ull; h ^= h >> 31; }
+                return static_cast<size_t>(h);
+            }
+        };
+        std::unordered_map<SmallKey, pmp::Face, SmallKeyHash> firstSmall;
+        firstSmall.reserve(mesh_.n_faces() * 2);
+        std::map<std::vector<int>, pmp::Face> firstLarge;
         auto drop = mesh_.add_face_property<bool>("f:dropDuplicate", false);
         int dupRemoved = 0;
+        std::vector<int> ids;
         for (auto f : mesh_.faces()) {
-            std::vector<int> ids;
+            ids.clear();
             for (auto v : mesh_.vertices(f)) ids.push_back(pos[v.idx()]);
             std::sort(ids.begin(), ids.end());
-            auto ins = firstFace.insert({ids, f});
-            if (ins.second) continue;
-            auto other = ins.first->second;
-            if (drop[other]) { ins.first->second = f; continue; }
+            pmp::Face* slot = nullptr;
+            bool isNew = false;
+            if (ids.size() <= 4) {
+                SmallKey key{{-1, -1, -1, -1}};
+                for (size_t i = 0; i < ids.size(); ++i) key.v[i] = ids[i];
+                auto ins = firstSmall.insert({key, f});
+                isNew = ins.second;
+                slot = &ins.first->second;
+            } else {
+                auto ins = firstLarge.insert({ids, f});
+                isNew = ins.second;
+                slot = &ins.first->second;
+            }
+            if (isNew) continue;
+            auto other = *slot;
+            if (drop[other]) { *slot = f; continue; }
             auto keys = edgesOf(f);
             // Two copies glued only to each other along every edge are a
             // zero-thickness pillow: neither is part of any surface, and
@@ -2445,6 +2479,30 @@ public:
                                     if (n == kept || mesh_.find_halfedge(kept, n).is_valid()) continue;
                                     if (posEdgeFaces(kept, n) > 0) return false;
                                 }
+                            }
+                            if (anySharedPosition_ && !posDirty_) {
+                                // Keep the positional index in step instead of
+                                // reloading it: the removed vertex has no copy
+                                // (checked above), so only the kept vertex's
+                                // edges to the removed one's neighbours change.
+                                auto gone = mesh_.from_vertex(shortest), kept = mesh_.to_vertex(shortest);
+                                std::vector<std::pair<pmp::Vertex, int>> nb;
+                                for (auto n : mesh_.vertices(gone)) {
+                                    if (n == kept) continue;
+                                    bool seen = false;
+                                    for (auto& e : nb) if (e.first == n) { seen = true; break; }
+                                    if (!seen) nb.push_back({n, memEdgeFaces(kept, n)});
+                                }
+                                mesh_.collapse(shortest);
+                                for (auto& [n, before] : nb) {
+                                    if (!fillShared_[kept.idx()] && !fillShared_[n.idx()]) continue;
+                                    const int d = memEdgeFaces(kept, n) - before;
+                                    if (d != 0) fillPosEdges_[posEdgeKey(kept, n)] += d;
+                                }
+#ifdef MF_VERIFY
+                                verifyPositional("collapse");
+#endif
+                                return true;
                             }
                             mesh_.collapse(shortest);
                             if (anySharedPosition_) posDirty_ = true;
@@ -2821,23 +2879,90 @@ public:
         return true;
     }
 
-    void rebuildByPosition() {
+    // With `drop`, the faces flagged in it are left out, and the rest are
+    // taken in the order pmp's garbage_collection() would have left them in
+    // (each gap filled with the last face), which is the order 0.8.0 rebuilt in.
+    void rebuildByPosition(const std::vector<char>* drop = nullptr) {
         CompareVec3 comp;
         std::map<pmp::vec3, int, CompareVec3> ids(comp);
         FaceList list;
         std::vector<int> face;
-        for (auto f : mesh_.faces()) {
+        std::vector<pmp::Face> order;
+        if (drop) {
+            const int n = static_cast<int>(mesh_.faces_size());
+            std::vector<int> slot(n);
+            std::vector<char> gone(n);
+            for (int i = 0; i < n; ++i) { slot[i] = i; gone[i] = ((*drop)[i] || mesh_.is_deleted(pmp::Face(i))) ? 1 : 0; }
+            int kept = 0;
+            if (n > 0) {
+                int i0 = 0, i1 = n - 1;
+                while (true) {
+                    while (!gone[i0] && i0 < i1) ++i0;
+                    while (gone[i1] && i0 < i1) --i1;
+                    if (i0 >= i1) break;
+                    std::swap(slot[i0], slot[i1]);
+                    std::swap(gone[i0], gone[i1]);
+                }
+                kept = gone[i0] ? i0 : i0 + 1;
+            }
+            for (int i = 0; i < kept; ++i) order.push_back(pmp::Face(slot[i]));
+        } else {
+            for (auto f : mesh_.faces()) order.push_back(f);
+        }
+        // CompareVec3 calls two coordinates equal when they differ by no more
+        // than FLT_MIN. With every non-zero coordinate at 2^-100 or more in
+        // size, two different floats are further apart than that, so equal
+        // means the same value (-0 and 0 included) and a hash table gives the
+        // same ids, looked up once per vertex. A mesh with a smaller
+        // coordinate keeps the tree.
+        bool exact = true;
+        for (auto v : mesh_.vertices()) {
+            const pmp::Point& p = mesh_.position(v);
+            for (int c = 0; c < 3; ++c) {
+                const float a = std::fabs(p[c]);
+                if (!(a == 0.0f || a >= 7.8886091e-31f)) exact = false;
+            }
+        }
+        struct PosKey {
+            float x, y, z;
+            bool operator==(const PosKey& o) const { return x == o.x && y == o.y && z == o.z; }
+        };
+        struct PosKeyHash {
+            size_t operator()(const PosKey& k) const {
+                uint32_t b[3];
+                std::memcpy(b, &k, sizeof(b));
+                uint64_t h = b[0] * 0x9E3779B97F4A7C15ull;
+                h ^= (h >> 29); h += b[1]; h *= 0xBF58476D1CE4E5B9ull;
+                h ^= (h >> 32); h += b[2]; h *= 0x94D049BB133111EBull;
+                h ^= (h >> 29);
+                return static_cast<size_t>(h);
+            }
+        };
+        std::unordered_map<PosKey, int, PosKeyHash> hashed;
+        std::vector<int> idOfVertex;
+        if (exact) { hashed.reserve(mesh_.n_vertices() * 2); idOfVertex.assign(mesh_.vertices_size(), -1); }
+        for (auto f : order) {
             face.clear();
             for (auto v : mesh_.vertices(f)) {
                 const pmp::Point& p = mesh_.position(v);
-                auto it = ids.find(p);
                 int id;
-                if (it == ids.end()) {
-                    id = static_cast<int>(list.positions.size());
-                    list.positions.push_back(p);
-                    ids[p] = id;
+                if (exact) {
+                    id = idOfVertex[v.idx()];
+                    if (id < 0) {
+                        auto ins = hashed.insert({PosKey{p[0] + 0.0f, p[1] + 0.0f, p[2] + 0.0f}, static_cast<int>(list.positions.size())});
+                        if (ins.second) list.positions.push_back(p);
+                        id = ins.first->second;
+                        idOfVertex[v.idx()] = id;
+                    }
                 } else {
-                    id = it->second;
+                    auto it = ids.find(p);
+                    if (it == ids.end()) {
+                        id = static_cast<int>(list.positions.size());
+                        list.positions.push_back(p);
+                        ids[p] = id;
+                    } else {
+                        id = it->second;
+                    }
                 }
                 face.push_back(id);
             }
@@ -2894,6 +3019,53 @@ public:
     }
     bool posDirty_ = false;
     bool anySharedPosition_ = false;
+    std::vector<char> fillUnsafe_;  // nonManifoldVertexMask() at the start of the fill pass
+    // Faces on the in-memory edges from a to b. There can be two such edges
+    // (add_face() and collapse() can each leave a second one), so every
+    // halfedge around a is looked at, not only the first find_halfedge() meets.
+    int memEdgeFaces(pmp::Vertex a, pmp::Vertex b) const {
+        if (mesh_.is_isolated(a)) return 0;
+        int n = 0;
+        for (auto h : mesh_.halfedges(a)) {
+            if (mesh_.to_vertex(h) != b) continue;
+            n += (mesh_.is_boundary(h) ? 0 : 1) + (mesh_.is_boundary(mesh_.opposite_halfedge(h)) ? 0 : 1);
+        }
+        return n;
+    }
+#ifdef MF_VERIFY
+    // For the native harness only (research/2026-12-09-repair-speed/): the
+    // incrementally kept index against one loaded from scratch, after every
+    // update. Prints MISMATCH if they differ.
+    void verifyPositional(const char* where) {
+        std::vector<char> shared;
+        auto ids = positionIds(&shared);
+        auto edges = positionalEdgeFaces();
+        int bad = 0;
+        std::unordered_map<int, int> fwd;
+        for (auto v : mesh_.vertices()) {
+            if (static_cast<size_t>(v.idx()) >= fillShared_.size()) { ++bad; continue; }
+            if (shared[v.idx()] != fillShared_[v.idx()]) ++bad;
+            auto it = fwd.find(ids[v.idx()]);
+            if (it == fwd.end()) fwd[ids[v.idx()]] = fillPosId_[v.idx()];
+            else if (it->second != fillPosId_[v.idx()]) ++bad;
+        }
+        for (auto e : mesh_.edges()) {
+            auto h = mesh_.halfedge(e, 0);
+            auto a = mesh_.from_vertex(h), b = mesh_.to_vertex(h);
+            if (!shared[a.idx()] && !shared[b.idx()]) continue;
+            uint64_t ia = static_cast<uint32_t>(ids[a.idx()]), ib = static_cast<uint32_t>(ids[b.idx()]);
+            if (ia > ib) std::swap(ia, ib);
+            auto it = edges.find((ia << 32) | ib);
+            const int want = it == edges.end() ? 0 : it->second;
+            auto jt = fillPosEdges_.find(posEdgeKey(a, b));
+            const int have = jt == fillPosEdges_.end() ? 0 : jt->second;
+            if (want != have) ++bad;
+        }
+        const bool any = std::find(shared.begin(), shared.end(), 1) != shared.end();
+        if (any != anySharedPosition_) ++bad;
+        if (bad) fprintf(stderr, "MISMATCH %s bad=%d\n", where, bad);
+    }
+#endif
     void loadPositionalEdges() {
         fillPosId_ = positionIds(&fillShared_);
         fillPosEdges_ = positionalEdgeFaces();
@@ -2994,6 +3166,8 @@ public:
                 // in memory, and in the file, where position is all there
                 // is, the hole is closed.
                 bool added = false;
+                std::vector<pmp::Vertex> usedAlt;
+                int usedMask = 0;
                 for (int mask : {1, 2, 4, 3, 5, 6, 7}) {
                     std::vector<pmp::Vertex> alt = tri, fresh;
                     for (int i = 0; i < 3; ++i) {
@@ -3005,11 +3179,51 @@ public:
                     } catch (...) {
                         for (auto v : fresh) mesh_.delete_vertex(v);
                     }
-                    if (added) break;
+                    if (added) { usedAlt = alt; usedMask = mask; break; }
                 }
                 if (added) {
                     ++facesAdded;
-                    posDirty_ = true;
+                    // Keep the positional index in step instead of reloading
+                    // it. A copied corner whose own rotation may not reach all
+                    // its edges (a hidden fan) falls back to the reload.
+                    bool local = !posDirty_;
+                    for (int i = 0; i < 3 && local; ++i) {
+                        if (!(usedMask & (1 << i))) continue;
+                        const size_t o = tri[i].idx();
+                        if (o >= fillShared_.size()) { local = false; break; }
+                        // Only a corner whose position becomes shared now has
+                        // its edges entered, so only that one must circle cleanly.
+                        if (!fillShared_[o] && (o >= fillUnsafe_.size() || fillUnsafe_[o])) local = false;
+                    }
+                    if (!local) {
+                        posDirty_ = true;
+                    } else {
+                        fillPosId_.resize(mesh_.vertices_size(), -1);
+                        fillShared_.resize(mesh_.vertices_size(), 0);
+                        for (int i = 0; i < 3; ++i) {
+                            if (!(usedMask & (1 << i))) continue;
+                            const pmp::Vertex o = tri[i], c = usedAlt[i];
+                            fillPosId_[c.idx()] = fillPosId_[o.idx()];
+                            if (!fillShared_[o.idx()]) {
+                                // o's position is shared from now on, so its
+                                // edges are read from the index: enter them.
+                                std::unordered_map<uint64_t, int> sums;
+                                for (auto h : mesh_.halfedges(o)) {
+                                    auto n = mesh_.to_vertex(h);
+                                    if (fillShared_[n.idx()]) continue;  // already kept, in full
+                                    sums[posEdgeKey(o, n)] += (mesh_.is_boundary(h) ? 0 : 1) + (mesh_.is_boundary(mesh_.opposite_halfedge(h)) ? 0 : 1);
+                                }
+                                for (auto& [k, n] : sums) fillPosEdges_[k] = n;
+                                fillShared_[o.idx()] = 1;
+                            }
+                            fillShared_[c.idx()] = 1;
+                        }
+                        anySharedPosition_ = true;
+                        for (int i = 0; i < 3; ++i) addPositionalEdge(usedAlt[i], usedAlt[(i + 1) % 3], 1);
+#ifdef MF_VERIFY
+                        verifyPositional("fill");
+#endif
+                    }
                 } else {
                     anyFailed = true;
                 }
@@ -3100,6 +3314,7 @@ public:
             const int loopCount = static_cast<int>(loops.size());
 
             loadPositionalEdges();
+            fillUnsafe_ = nonManifoldVertexMask();
 
             // Fill each loop
             for (auto& loop : loops) {
@@ -3164,6 +3379,10 @@ public:
                 // sub-loop instead, and fillSimpleLoop() refuses any triangle
                 // with a repeated vertex.
                 std::vector<std::vector<pmp::Vertex>> simpleLoops;
+                // A loop can pass through a corner copy an earlier fill in
+                // this pass made; the index must know it (0.8.0 read past the
+                // end of the id array here).
+                if (posDirty_) loadPositionalEdges();
                 splitPinchedLoop(loopVerts, fillPosId_, simpleLoops);
                 if (simpleLoops.empty()) {
                     ++result.holesFailed;
@@ -3196,16 +3415,20 @@ public:
             // neighbours touches nothing else, and garbage collection then
             // compacts. Done after the loop because the loops above hold
             // halfedge handles that compaction would move.
+            // They are left out of the rebuild below rather than deleted in
+            // place: delete_face() on a flap whose corner carries a fan PMP's
+            // rotation cannot reach marks that corner deleted, and the faces
+            // of the other fan are left pointing at a vertex that is gone.
+            std::vector<char> dropFlap;
             if (!flapsToDrop_.empty()) {
+                dropFlap.assign(mesh_.faces_size(), 0);
                 for (auto f : flapsToDrop_) {
-                    if (!mesh_.is_deleted(f) && isIsolatedFlap(f)) {
-                        mesh_.delete_face(f);
+                    if (!mesh_.is_deleted(f) && !dropFlap[f.idx()] && isIsolatedFlap(f)) {
+                        dropFlap[f.idx()] = 1;
                         ++result.flapsRemoved;
                     }
                 }
                 flapsToDrop_.clear();
-                for (auto v : mesh_.vertices()) if (mesh_.is_isolated(v)) mesh_.delete_vertex(v);
-                mesh_.garbage_collection();
             }
 
             // Where vertices share a position (the copies splitVertices()
@@ -3216,8 +3439,10 @@ public:
             // holes the file does not have. Rebuilding by position, the way
             // the STL reader will, makes the mesh what the file says.
             const bool anyShared = anySharedPosition_;
+            fillUnsafe_.clear();
             clearPositionalEdges();
-            if (anyShared || static_cast<int>(mesh_.n_faces()) != facesBefore || result.flapsRemoved > 0) rebuildByPosition();
+            if (result.flapsRemoved > 0) rebuildByPosition(&dropFlap);
+            else if (anyShared || static_cast<int>(mesh_.n_faces()) != facesBefore) rebuildByPosition();
             auditConnectivity("Filling holes");
             result.facesAdded = static_cast<int>(mesh_.n_faces()) - facesBefore;
 

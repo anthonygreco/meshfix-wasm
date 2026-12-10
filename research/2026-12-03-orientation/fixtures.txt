@@ -5,3 +5,5 @@
 /home/node/repos/meshfix-wasm/__tests__/fixtures/orientation-sphere-flip1.stl
 /home/node/repos/meshfix-wasm/__tests__/fixtures/orientation-sphere-flip11-holes5.stl
 /home/node/repos/meshfix-wasm/__tests__/fixtures/orientation-sphere-flip3.stl
+/home/node/repos/meshfix-wasm/__tests__/fixtures/flap-hidden-fan.stl
+/home/node/repos/meshfix-wasm/__tests__/fixtures/fill-copy-loop.stl

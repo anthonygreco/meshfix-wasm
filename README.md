@@ -12,6 +12,10 @@ See it in action at [www.justfixstl.com](https://www.justfixstl.com). All proces
 npm install meshfix-wasm
 ```
 
+### If you are on 0.7.0 or 0.8.0, upgrade to 0.8.1
+
+0.8.1 is a repair release for those two versions. 0.7.0 (December 3, 2026) changed how files are read and how topology is counted, and had three faults: it stopped turning flipped triangles around (fixed in 0.8.0 the same day), repair became much slower on files that need many fixes, and the fill read memory out of bounds on some heavily damaged files (both fixed in 0.8.1). 0.8.1 has no API change, and on every file where 0.8.0 worked correctly it produces the same repaired file. Details and measurements are in the [changelog](https://github.com/anthonygreco/meshfix-wasm/blob/master/CHANGELOG.md).
+
 ## Quick Start
 
 ```typescript

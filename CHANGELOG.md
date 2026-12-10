@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.8.1
+
+This is a repair release for 0.7.0 and 0.8.0. If you are on either, upgrade.
+
+It is the third release since December 3, and all three are one change and its two corrections:
+
+- **0.7.0** (December 3) changed how files are read and how topology is counted, so that a repaired file loads back as repaired. It had three faults no release check caught.
+- **0.8.0** (December 3) fixed the first: 0.7.0 had stopped turning flipped triangles around.
+- **0.8.1** fixes the other two, which 0.8.0 still had: repair became much slower on files that need many fixes, and the fill read memory out of bounds on some heavily damaged files.
+
+Each correction also added the release check that would have caught its fault: 0.8.0 measures the exported file instead of trusting the engine's own analysis, and 0.8.1 adds repair time and a memory-assertion build run over a set of deliberately damaged files.
+
+Repair is fast again, and a memory bug in the fill is fixed. No API change. On every file where 0.8.0 worked correctly the repaired file is byte for byte the one 0.8.0 produced.
+
+On justfixstl.com 8.8% of Auto Repairs failed on 0.7.0 and 5.6% on 0.8.0, against 0.4% on 0.6.1; nearly all of them ran into the site's 300-second limit.
+
+- **The index of edges by position is kept up to date instead of reloaded.** 0.7.0 added it so the fill and `removeDegenerates()` could ask how many triangles the exported file has on an edge, and reloaded all of it (every vertex sorted, every edge scanned) after each collapsed triangle and each fill triangle that needed a copied corner. Repair time grew with mesh size × number of fixes: a 371,148-triangle file with 3,007 collapses took 6.7 s on 0.6.1 and over 300 s on 0.7.0 and 0.8.0. Each fix now updates only the entries it touched. That file takes 5.6 s.
+- **Rebuilds are cheaper.** The rebuild by position after fill, `removeDegenerates()` and `fixNormals()` no longer throws and catches a C++ exception for every triangle `add_face()` refuses (it asks first), and it, duplicate removal and the position ids use hash tables in place of ordered trees.
+- **Out-of-bounds read in `fillHoles()` fixed (in 0.7.0 and 0.8.0).** Two places. The fill removed lone "flap" triangles with `delete_face()`; when a flap's corner also carried a fan of triangles PMP's rotation cannot reach, the corner was marked deleted while those triangles still used it, and the rebuild that followed read a vertex that was gone. And a boundary loop passing through a corner copy made earlier in the same pass was split on position ids read from beyond the end of their array. Flaps are now left out of the rebuild instead of deleted in place, and the ids are loaded before a loop is split. None of the 898 corpus files triggers either. On a set of 1,620 deliberately damaged files (triangles deleted, flipped, duplicated, coordinates snapped to a grid), a native build with assertions stopped on 164 with 0.8.0 and on none now; 0.8.0's repaired STL had corners at positions the upload does not contain on 158 of those.
+
+Measured on the exported files (`research/2026-12-09-repair-speed/`, `research/2026-12-03-orientation/`), 0.8.0 and 0.8.1 run side by side. 898-file corpus: the repaired STL, OBJ and PLY are byte-identical to 0.8.0's on every file, so every exported-file metric is unchanged; repair time in total 1,385 s → 758 s, mean 1.54 s → 0.84 s, slowest file 312 s → 72 s, and no file flagged slower. The 6.8M-triangle model: identical export, 98 s → 73 s. Damaged set: identical export on 1,459 of 1,620; the 160 that differ are all files on which 0.8.0 read out of bounds (one more did not finish on 0.8.0), and they differ in both directions, since 0.8.0's result there depended on leftover memory.
+
+The typical file is still about as fast as on 0.8.0 (median 0.32 s → 0.26 s), and slower than on 0.6.1: keeping every triangle at load and rebuilding by position after three steps is work 0.6.1 did not do.
+
+Repair time is now part of the release gate, with the assertion build over the corpus and the damaged set (`RELEASING.md`, `CLAUDE.md`).
+
+New tests: `memory-safety.test.ts` with two fixtures shrunk from the damaged set (`flap-hidden-fan.stl`, 38 triangles; `fill-copy-loop.stl`, 130): every corner of the repaired file is at a position of the upload, and the same upload repairs to the same bytes twice.
+
 ## 0.8.0
 
 Repair turns flipped triangles around again. 0.7.0 stopped doing it: its reader gives a triangle stored the wrong way round its own copies of its corners, which cut it off from its neighbours, so `fixNormals()` saw it as a separate one-triangle part, left it as it was, and `flippedNormalCount` read 0 while the exported file still had it facing the wrong way. A justfixstl.com user reported the repaired file "still is unprintable". 0.6.1 did turn them.

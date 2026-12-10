@@ -1,0 +1,6 @@
+9 files (fixtures)
+wrong-way edges in the exported STL, total: before 66 | live 0 | candidate 0
+files improved vs live (STL): {"openEdges":1,"holes":1}
+repair time on 9 files, total: live 0.3 s | candidate 0.3 s; mean: live 32 ms | candidate 34 ms
+repair time: 0 flagged in the parallel run, 0 of them not slower when timed alone
+failures: 0 on 0 files

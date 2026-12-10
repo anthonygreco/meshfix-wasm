@@ -1,14 +1,24 @@
-// The ship gate (CLAUDE.md, "Shipping rule"): the candidate against 0.6.1 and 0.7.0, file by file,
-// on the exported files as measured by child.mjs. Prints every failure with all three engines'
-// numbers, then the totals and per-metric improvement counts. Exit code 1 if anything failed.
-// usage: node gate.mjs <0.6.1.jsonl> <0.7.0.jsonl> <candidate.jsonl> [--fixtures]
+// The ship gate (CLAUDE.md, "Shipping rule"): the candidate against the live npm version and the
+// one before it, file by file, on the exported files as measured by child.mjs, plus repair time.
+// Prints every failure with all three engines' numbers, then the totals and per-metric improvement
+// counts. Exit code 1 if anything failed.
+// usage: node gate.mjs <before.jsonl> <live.jsonl> <candidate.jsonl> [--fixtures] [--retime <live engine dir> <candidate engine dir>]
+//   before, live: results of the version before the live one, and of the live one. For 0.8.0 these
+//     were 0.6.1 and 0.7.0, which is why the decisions recorded below name those two.
 //   --fixtures: the files are the orientation fixtures; wrong-way edges must be 0 everywhere.
+//   --retime: see "Repair time" below. Without it every flagged file fails.
 import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
-const args = process.argv.slice(2).filter(a => !a.startsWith("--"));
-const fixtures = process.argv.includes("--fixtures");
+const argv = process.argv.slice(2);
+const fixtures = argv.includes("--fixtures");
+const ri = argv.indexOf("--retime");
+const retime = ri >= 0 ? { live: argv[ri + 1], cand: argv[ri + 2] } : null;
+const args = argv.filter((a, i) => !a.startsWith("--") && !(ri >= 0 && (i === ri + 1 || i === ri + 2)));
 const load = p => Object.fromEntries(readFileSync(p, "utf8").trim().split("\n").filter(Boolean).map(l => JSON.parse(l)).map(r => [r.file, r]));
-const [A, B, C] = args.map(load);  // 0.6.1, 0.7.0, candidate
+const [A, B, C] = args.map(load);  // before, live, candidate (named 0.6.1 and 0.7.0 in the comments below)
 const FORMATS = ["stl", "obj", "ply"];
 const NOT_HIGHER = ["openEdges", "edges3", "parts", "holes", "zeroArea", "nonFinite"];
 
@@ -79,14 +89,59 @@ for (const file of Object.keys(C).sort()) {
   if (n && (n.reversed || n.other || n.missing)) fail(file, `no-repair export: reversed ${n.reversed} other ${n.other} missing ${n.missing}`, "-", JSON.stringify(b.noRepair && { r: b.noRepair.reversed, o: b.noRepair.other, m: b.noRepair.missing }), "-");
 }
 
+// Repair time (added 2026-12-10, after 0.7.0 and 0.8.0 shipped a slowdown nothing measured): the five
+// repair calls on the upload, candidate against live, from child.mjs's repairMs. Both result files
+// must come from runs on the same machine under the same load. A file is flagged when the candidate
+// is more than 25% and more than 250 ms slower. Parallel runs are noisy (on 2026-12-09, 7 of 905
+// files were flagged and every one was faster when timed alone), so with --retime each flagged file
+// is timed again alone, best of three, on both engines, and fails only if still over both limits.
+// A candidate that reaches the site's 300-second limit fails outright.
+const SITE_LIMIT_MS = 300000;
+const over = (live, cand) => cand > live * 1.25 && cand - live > 250;
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const DATA = path.resolve(HERE, "../data");
+const timeAlone = (engine, file) => {
+  let best = Infinity;
+  for (let i = 0; i < 3; i++) {
+    const r = spawnSync(process.execPath, ["--max-old-space-size=4096", path.join(HERE, "../2026-12-09-repair-speed/tchild.mjs"), path.isAbsolute(file) ? file : path.join(DATA, file)],
+      { env: { ...process.env, CORE: path.resolve(engine) }, encoding: "utf8", timeout: (SITE_LIMIT_MS + 60000), maxBuffer: 1 << 24 });
+    let rec = {}; try { rec = JSON.parse(r.stdout.trim().split("\n").pop()); } catch {}
+    if (rec.step !== "done" || rec.repair == null) return Infinity;
+    best = Math.min(best, rec.repair);
+  }
+  return best;
+};
+const time = { n: 0, a: 0, b: 0, c: 0, na: 0, flagged: [], cleared: [] };
+for (const file of Object.keys(C).sort()) {
+  const a = A[file], b = B[file], c = C[file];
+  const tb = b?.repairMs?.total, tc = c?.repairMs?.total;
+  if (tc != null && tc >= SITE_LIMIT_MS) fail(file, "repair time: reaches the site's 300 s limit", a?.repairMs?.total ?? "-", tb ?? "-", tc);
+  if (tb == null || tc == null) continue;
+  time.n++; time.b += tb; time.c += tc;
+  if (a?.repairMs?.total != null) { time.na++; time.a += a.repairMs.total; }
+  if (!over(tb, tc)) continue;
+  time.flagged.push(file);
+  if (!retime) { fail(file, "repair time (ms), parallel run", a?.repairMs?.total ?? "-", tb, tc); continue; }
+  const lb = timeAlone(retime.live, file), lc = timeAlone(retime.cand, file);
+  if (over(lb, lc)) fail(file, "repair time (ms), alone, best of 3", "-", lb, lc);
+  else time.cleared.push(`${file}: parallel ${tb} → ${tc}, alone ${lb} → ${lc}`);
+}
+
 const byMetric = {};
 for (const f of fails) (byMetric[f.metric.replace(/\(.*/, "").trim()] ??= []).push(f);
 console.log(`${Object.keys(C).length} files${fixtures ? " (fixtures)" : ""}`);
-console.log(`wrong-way edges in the exported STL, total: 0.6.1 ${totals.a} | 0.7.0 ${totals.b} | candidate ${totals.c}`);
-console.log(`files improved vs 0.7.0 (STL): ${JSON.stringify(improved)}`);
+console.log(`wrong-way edges in the exported STL, total: before ${totals.a} | live ${totals.b} | candidate ${totals.c}`);
+console.log(`files improved vs live (STL): ${JSON.stringify(improved)}`);
+if (!time.n) console.log("repair time: NOT CHECKED (a result file has no repairMs; rerun it with the current child.mjs)");
+else {
+  const s = ms => (ms / 1000).toFixed(1) + " s";
+  console.log(`repair time on ${time.n} files, total: ${time.na === time.n ? "before " + s(time.a) + " | " : ""}live ${s(time.b)} | candidate ${s(time.c)}; mean: live ${Math.round(time.b / time.n)} ms | candidate ${Math.round(time.c / time.n)} ms`);
+  console.log(`repair time: ${time.flagged.length} flagged in the parallel run${retime ? `, ${time.cleared.length} of them not slower when timed alone` : ""}`);
+  for (const l of time.cleared) console.log(`  ${l}`);
+}
 console.log(`failures: ${fails.length} on ${new Set(fails.map(f => f.file)).size} files`);
 for (const [m, list] of Object.entries(byMetric)) {
   console.log(`\n${m}: ${list.length}`);
-  for (const f of list) console.log(`  ${f.file} | ${f.metric} | 0.6.1 ${f.a} | 0.7.0 ${f.b} | candidate ${f.c}`);
+  for (const f of list) console.log(`  ${f.file} | ${f.metric} | before ${f.a} | live ${f.b} | candidate ${f.c}`);
 }
 process.exit(fails.length ? 1 : 0);

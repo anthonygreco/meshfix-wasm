@@ -5,6 +5,7 @@
 //   noRepair     load, then export STL with no repair (what scale and decimate download): measured,
 //                and each triangle compared with the upload (reversed must be 0)
 //   before/after the engine's analysis on load and after the repair
+//   repairMs     wall time of each of the five repair calls on the upload, and their total
 //   formats.X    for STL, OBJ and PLY: the exported file measured; the engine's analysis of that file
 //                reloaded (roundTrip lists the keys that differ from `after`); and the same file
 //                repaired again and exported (twice lists what changed)
@@ -35,13 +36,17 @@ const load = (bytes, ext) => {
   m.FS.unlink(p);
   return { a, ok, err: a.getLastError() };
 };
-const repair = a => plain({
-  weld: a.weldVertices(1e-6),
-  split: a.splitVertices(),
-  fill: a.fillHoles(100),
-  degen: a.removeDegenerates(1e-10),
-  normals: a.fixNormals(),
-});
+// `ms`, when given, receives the wall time of each call in milliseconds.
+const repair = (a, ms) => {
+  const step = (name, fn) => { const s = performance.now(); const r = fn(); if (ms) ms[name] = Math.round(performance.now() - s); return r; };
+  return plain({
+    weld: step("weld", () => a.weldVertices(1e-6)),
+    split: step("split", () => a.splitVertices()),
+    fill: step("fill", () => a.fillHoles(100)),
+    degen: step("degen", () => a.removeDegenerates(1e-10)),
+    normals: step("normals", () => a.fixNormals()),
+  });
+};
 const exportBytes = (a, ext) => {
   const p = "/tmp/out." + ext;
   if (!a.exportMesh(p)) throw new Error("export failed: " + a.getLastError());
@@ -70,7 +75,9 @@ out.input = inM.stats;
 
 const { a } = load(input, ext);
 out.before = plain(a.getAnalysis());
-out.repair = repair(a);
+out.repairMs = {};
+out.repair = repair(a, out.repairMs);
+out.repairMs.total = Object.values(out.repairMs).reduce((x, y) => x + y, 0);
 out.after = plain(a.getAnalysis());
 out.audit = { rebuilds: a.connectivityRebuilds(), dropped: a.facesDroppedByAudit() };
 out.formats = {};

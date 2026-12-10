@@ -8,7 +8,13 @@ A change to the engine ships only if it is a measured gain with no regression on
 
 The measurement is taken on the exported file, read by position as a slicer reads it (`research/2026-12-03-orientation/`: open edges, edges with 3 or more triangles, wrong-way edges, triangles, volume, parts, holes, zero-area triangles, non-finite coordinates), in STL, OBJ and PLY, on the full corpus (the 898 files in `all.txt` there) and the fixtures, against the live npm version and the one before it. The engine's own analysis numbers are never enough evidence.
 
+Repair time is one of the metrics. `gate.mjs` there compares the time of the five Auto Repair calls on every file against the live version: a file more than 25% and more than 250 ms slower is timed again alone, best of three, and fails if it is still over both; a file that reaches justfixstl.com's 300-second limit fails outright. The gate prints total and mean repair time for both engines.
+
+Every release also runs the native assertion build (`research/2026-12-09-repair-speed/native-build.sh`, `nsweep.sh`) over the corpus and the damaged set (1,620 damaged variants of small corpus files, `make-damaged.mjs` there). It must stop on no file: an assertion means the engine used a vertex or array slot that does not exist.
+
 Why: 0.7.0 stopped turning flipped triangles around, which 0.6.1 did. Its release gate checked that the engine's analysis didn't get worse, and the analysis never saw the problem: `flippedNormalCount` read 0 before and after repair on both versions while the exported file had wrong-way edges. A justfixstl.com user reported the repaired file "still is unprintable".
+
+Why time and the assertion build: 0.7.0 re-indexed the whole mesh after every single fix, so on justfixstl.com 8.8% of repairs failed on 0.7.0 and 5.6% on 0.8.0 (0.4% on 0.6.1), nearly all at the 300-second limit, and no release check measured time. The same two releases read memory out of bounds on damaged files the corpus does not contain; the damaged set found it. Both fixed in 0.8.1.
 
 Run that measurement on the branch and check it before step 2. A release with any file worse on any metric does not start.
 
